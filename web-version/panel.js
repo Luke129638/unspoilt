@@ -1,0 +1,94 @@
+// No-install version: a small floating button that opens the settings panel.
+(() => {
+  const api = self.unspoiltApi;
+  const DEFAULTS = self.UNSPOILT_DEFAULTS;
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  };
+  const split = (s) => s.split(",").map((w) => w.trim()).filter(Boolean);
+
+  const fab = el("button", "unspoilt-fab", "U");
+  fab.type = "button";
+  fab.title = "Unspoilt settings";
+  const panel = el("div", "unspoilt-panel");
+  panel.hidden = true;
+
+  async function render() {
+    const s = await api.storage.local.get(DEFAULTS);
+    panel.textContent = "";
+
+    const head = el("div", "unspoilt-panel-head");
+    head.append(el("strong", "", "Unspoilt"));
+    const close = el("button", "unspoilt-x", "×");
+    close.type = "button";
+    close.addEventListener("click", () => { panel.hidden = true; });
+    head.append(close);
+    panel.append(head);
+
+    const toggle = (label, key, hint) => {
+      const row = el("label", "unspoilt-row");
+      const box = el("input");
+      box.type = "checkbox";
+      box.checked = !!s[key];
+      box.addEventListener("change", () => api.storage.local.set({ [key]: box.checked }).then(render));
+      row.append(box, el("span", "", " " + label));
+      panel.append(row);
+      if (hint) panel.append(el("div", "unspoilt-hint", hint));
+    };
+    toggle("Protection on", "enabled");
+    toggle("Bunker mode", "bunker", "Also hides whole videos about these films and their franchise.");
+
+    panel.append(el("div", "unspoilt-sub", "Films I haven't seen"));
+    s.watchlist.forEach((film, i) => {
+      const item = el("div", "unspoilt-film");
+      const top = el("div", "unspoilt-film-top");
+      top.append(el("span", "", film.title + " (" + (film.keywords || []).length + " words)"));
+      const edit = el("button", "unspoilt-link", "Edit");
+      const del = el("button", "unspoilt-link", "Remove");
+      edit.type = del.type = "button";
+      top.append(edit, del);
+      item.append(top);
+      const ed = el("div");
+      ed.hidden = true;
+      const kw = el("textarea");
+      kw.value = (film.keywords || []).join(", ");
+      const fr = el("textarea");
+      fr.value = (film.franchise || []).join(", ");
+      const save = el("button", "unspoilt-btn", "Save words");
+      save.type = "button";
+      ed.append(el("div", "unspoilt-hint", "Words to block"), kw, el("div", "unspoilt-hint", "Extra words for Bunker mode"), fr, save);
+      item.append(ed);
+      edit.addEventListener("click", () => { ed.hidden = !ed.hidden; });
+      del.addEventListener("click", () => api.storage.local.set({ watchlist: s.watchlist.filter((_, j) => j !== i) }).then(render));
+      save.addEventListener("click", () => {
+        const list = s.watchlist.slice();
+        list[i] = { ...film, keywords: split(kw.value), franchise: split(fr.value) };
+        api.storage.local.set({ watchlist: list }).then(render);
+      });
+      panel.append(item);
+    });
+
+    const title = el("input");
+    title.placeholder = "Add a film, e.g. Avengers: Secret Wars";
+    const add = el("button", "unspoilt-btn", "Add film");
+    add.type = "button";
+    add.addEventListener("click", () => {
+      const t = title.value.trim();
+      if (!t) return;
+      const film = self.unspoiltMergeWords({ title: t, keywords: [], franchise: [] }, self.unspoiltPresetWords(t));
+      api.storage.local.set({ watchlist: [...s.watchlist, film] }).then(render);
+    });
+    panel.append(title, add);
+    panel.append(el("div", "unspoilt-hint", "Settings are saved on this site in this browser. Run Unspoilt again after opening a new tab."));
+  }
+
+  fab.addEventListener("click", () => {
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) render();
+  });
+  document.body.append(fab, panel);
+  self.__unspoiltPanel = { open: () => { panel.hidden = false; render(); } };
+})();

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unspoilt for any phone browser</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1c1917; background: #fafaf9; }
+  main { max-width: 620px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 8px; }
+  h2 { font-size: 19px; margin: 32px 0 8px; }
+  .lead { color: #57534e; margin: 0 0 20px; }
+  .card { background: #fff; border: 1px solid #e7e5e4; border-radius: 14px; padding: 16px 18px; }
+  button.copy { width: 100%; padding: 14px; border: 0; border-radius: 10px; background: #c2410c; color: #fff; font: 700 17px system-ui, sans-serif; cursor: pointer; }
+  button.copy.done { background: #15803d; }
+  ol { padding-left: 22px; margin: 6px 0 0; }
+  li { margin: 6px 0; }
+  .tabs { display: flex; gap: 8px; margin: 24px 0 0; }
+  .tabs button { flex: 1; padding: 10px; border: 1px solid #d6d3d1; border-radius: 10px; background: #fff; font: 600 15px system-ui, sans-serif; cursor: pointer; }
+  .tabs button[aria-selected="true"] { background: #1c1917; color: #fff; border-color: #1c1917; }
+  .pane[hidden] { display: none; }
+  .drag { display: inline-block; padding: 10px 16px; border-radius: 10px; background: #c2410c; color: #fff; font-weight: 700; text-decoration: none; }
+  .note { font-size: 14px; color: #57534e; }
+  kbd { font: 600 14px system-ui, sans-serif; background: #f5f5f4; border: 1px solid #d6d3d1; border-radius: 5px; padding: 0 5px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Unspoilt for any phone browser</h1>
+  <p class="lead">No app, no download. Save Unspoilt as a bookmark, then tap it on YouTube or TikTok to hide spoilers for the films you haven't seen.</p>
+
+  <div class="card">
+    <button class="copy" id="copy">Copy Unspoilt code</button>
+    <p class="note" id="copy-note">You'll paste this into a bookmark in the next step.</p>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-pane="iphone">iPhone</button>
+    <button role="tab" aria-selected="false" data-pane="android">Android</button>
+    <button role="tab" aria-selected="false" data-pane="computer">Computer</button>
+  </div>
+
+  <section class="pane" id="iphone">
+    <h2>iPhone and iPad (Safari)</h2>
+    <ol>
+      <li>Tap <strong>Copy Unspoilt code</strong> above.</li>
+      <li>Tap the <strong>Share</strong> button, then <strong>Add Bookmark</strong>, then <strong>Save</strong>.</li>
+      <li>Open your bookmarks (the book icon), tap <strong>Edit</strong>, then tap the bookmark you just made.</li>
+      <li>Change the name to <strong>Unspoilt</strong>. Clear the address and paste the code. Tap <strong>Done</strong>.</li>
+      <li>Open YouTube or TikTok in Safari, open your bookmarks and tap <strong>Unspoilt</strong>.</li>
+    </ol>
+  </section>
+
+  <section class="pane" id="android" hidden>
+    <h2>Android (Chrome, Samsung Internet, Edge)</h2>
+    <ol>
+      <li>Tap <strong>Copy Unspoilt code</strong> above.</li>
+      <li>Bookmark this page: tap <kbd>⋮</kbd> then the <strong>☆</strong> star.</li>
+      <li>Tap <kbd>⋮</kbd> ▸ <strong>Bookmarks</strong>, find the new bookmark, tap its <kbd>⋮</kbd> ▸ <strong>Edit</strong>.</li>
+      <li>Change the name to <strong>Unspoilt</strong>. Clear the URL and paste the code. Go back to save.</li>
+      <li>Open YouTube or TikTok, tap the address bar, type <strong>Unspoilt</strong> and tap the bookmark that appears (the one with the star). Opening it from the bookmarks list doesn't work on Android.</li>
+    </ol>
+  </section>
+
+  <section class="pane" id="computer" hidden>
+    <h2>Computer</h2>
+    <p>Drag this button onto your bookmarks bar, then click it when you're on YouTube or TikTok:</p>
+    <p><a class="drag" id="drag" href="#">Unspoilt</a></p>
+    <p class="note">On a computer, the full Unspoilt extension works better. It runs automatically and includes AI filtering with Pro.</p>
+  </section>
+
+  <h2>Using it</h2>
+  <ul>
+    <li>Spoiler comments get blurred with an orange <strong>Spoiler hidden</strong> button. Tap it to read one anyway.</li>
+    <li>Tap the orange <strong>U</strong> button to add films, edit the blocked words or turn on <strong>Bunker mode</strong>, which hides whole videos about the film and its franchise.</li>
+    <li>Run Unspoilt again each time you open YouTube or TikTok in a new tab.</li>
+  </ul>
+  <p class="note">This version uses keyword filtering, which runs on your phone, so nothing is sent anywhere. AI filtering, which understands context, comes with Unspoilt Pro in the extension and Android app.</p>
+</main>
+<script>
+  var CODE = __BOOKMARKLET_JSON__;
+  document.getElementById("drag").setAttribute("href", CODE);
+  document.getElementById("drag").addEventListener("click", function (e) {
+    e.preventDefault();
+    alert("Drag this button to your bookmarks bar instead of clicking it.");
+  });
+  document.getElementById("copy").addEventListener("click", function () {
+    var btn = this;
+    function done() { btn.textContent = "Copied ✓"; btn.classList.add("done"); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(CODE).then(done, fallback);
+    } else { fallback(); }
+    function fallback() {
+      var t = document.createElement("textarea");
+      t.value = CODE; document.body.appendChild(t); t.select();
+      try { document.execCommand("copy"); done(); } catch (e) { alert("Couldn't copy automatically. Press and hold to copy instead."); }
+      t.remove();
+    }
+  });
+  document.querySelectorAll(".tabs button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      document.querySelectorAll(".tabs button").forEach(function (x) { x.setAttribute("aria-selected", x === b ? "true" : "false"); });
+      document.querySelectorAll(".pane").forEach(function (p) { p.hidden = p.id !== b.dataset.pane; });
+    });
+  });
+  if (/android/i.test(navigator.userAgent)) document.querySelector('[data-pane="android"]').click();
+  else if (!/iphone|ipad|ipod|macintosh.*mobile/i.test(navigator.userAgent) && !("ontouchend" in document)) document.querySelector('[data-pane="computer"]').click();
+</script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+.unspoilt-pending {
+  filter: blur(5px);
+  opacity: 0.55;
+  transition: filter 0.2s, opacity 0.2s;
+}
+
+.unspoilt-hidden {
+  filter: blur(7px);
+  user-select: none;
+  cursor: pointer;
+}
+
+.unspoilt-badge {
+  display: inline-block;
+  margin: 2px 0 4px;
+  padding: 3px 10px;
+  border: 1px solid #c2410c;
+  border-radius: 999px;
+  background: #fff7ed;
+  color: #9a3412;
+  font: 600 12px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  cursor: pointer;
+}
+
+.unspoilt-badge:hover {
+  background: #ffedd5;
+}
+
+html[dark] .unspoilt-badge,
+.dark .unspoilt-badge {
+  background: #431407;
+  color: #fed7aa;
+  border-color: #ea580c;
+}
+
+/* ---------- Bunker mode: whole videos ---------- */
+.unspoilt-covered {
+  position: relative !important;
+}
+
+.unspoilt-covered > :not([data-unspoilt-cover]) {
+  filter: blur(18px) !important;
+  pointer-events: none !important;
+}
+
+.unspoilt-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(28, 25, 23, 0.6);
+  color: #fafaf9;
+  text-align: center;
+  font: 600 13px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  cursor: default;
+}
+
+.unspoilt-cover-why {
+  font-weight: 400;
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+.unspoilt-covered-player > .unspoilt-cover {
+  background: #1c1917;
+  border-radius: 0;
+  font-size: 16px;
+}

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Unspoilt</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="icons/icon48.png" alt="" width="28" height="28">
+    <h1>Unspoilt</h1>
+    <label class="switch" title="Turn protection on or off">
+      <input type="checkbox" id="enabled">
+      <span></span>
+    </label>
+  </header>
+
+  <p id="stats" class="muted">Open a YouTube or TikTok video to see stats.</p>
+
+  <section id="bunker-box">
+    <div class="bunker-head">
+      <div>
+        <h2 class="bunker-title">Bunker mode</h2>
+        <p class="muted small">Hide everything about these films and their franchise: whole videos, Shorts and TikToks, not just spoiler comments.</p>
+      </div>
+      <label class="switch" title="Bunker mode">
+        <input type="checkbox" id="bunker">
+        <span></span>
+      </label>
+    </div>
+  </section>
+
+  <section>
+    <h2>Films I haven't seen</h2>
+    <ul id="watchlist"></ul>
+    <form id="add-form">
+      <input id="new-title" placeholder="Film title, e.g. Avengers: Secret Wars" required>
+      <input id="new-keywords" placeholder="Optional: extra words to block, comma-separated">
+      <button type="submit" id="add-btn">Add film</button>
+      <p id="add-status" class="muted small" hidden></p>
+    </form>
+  </section>
+
+  <section>
+    <h2>How to detect spoilers in comments</h2>
+    <label class="row"><input type="radio" name="mode" value="ai"> AI (understands context)</label>
+    <label class="row"><input type="radio" name="mode" value="keywords"> Keywords only (free, blunter)</label>
+
+    <div id="ai-settings">
+      <label>Anthropic API key
+        <input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off">
+      </label>
+      <label>How strict
+        <select id="strictness">
+          <option value="balanced">Balanced: hide actual spoilers</option>
+          <option value="strict">Strict: also hide hints and teasers</option>
+        </select>
+      </label>
+      <label class="row"><input type="checkbox" id="hideWhileChecking"> Blur comments until they're checked</label>
+      <details>
+        <summary>Advanced</summary>
+        <label>Model
+          <input id="model">
+        </label>
+      </details>
+      <p id="error" class="error" hidden></p>
+    </div>
+  </section>
+
+  <script src="defaults.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

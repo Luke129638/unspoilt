@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Unspoilt</string>
+    <string name="service_name">Unspoilt spoiler shield</string>
+    <string name="service_description">Reads text shown in the TikTok and YouTube apps, on your phone only, and covers comments, captions and videos that mention films you haven\'t seen. Nothing on your screen is stored or sent anywhere. In Bunker mode it can also swipe to the next video or go back when you tap those buttons.</string>
+</resources>
