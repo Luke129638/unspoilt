@@ -5,6 +5,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write   # lets the build publish files on the Releases page
+
 jobs:
   android:
     name: Android app (APK)
@@ -28,9 +31,21 @@ jobs:
         with:
           name: unspoilt-android-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish test build on the Releases page
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk Unspoilt-Android-test.apk
+          gh release delete test-build --yes --cleanup-tag || true
+          gh release create test-build Unspoilt-Android-test.apk \
+            --prerelease --target "${{ github.sha }}" \
+            --title "Unspoilt test build" \
+            --notes "Latest test build from main. On your Android phone, tap Unspoilt-Android-test.apk to install it."
 
   browsers:
     name: Browser versions
+    needs: android   # waits so it can add its files to the same Releases page
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -43,3 +58,14 @@ jobs:
         with:
           name: unspoilt-browser-packages
           path: dist/
+      - name: Add browser versions to the Releases page
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp dist/phone-browser/install.html Unspoilt-phone-browser-install.html
+          gh release upload test-build --clobber \
+            dist/unspoilt-firefox.xpi \
+            dist/unspoilt-chrome-edge-opera.zip \
+            dist/unspoilt-safari-app-store-connect.zip \
+            Unspoilt-phone-browser-install.html
