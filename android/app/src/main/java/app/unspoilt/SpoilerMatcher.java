@@ -19,11 +19,31 @@ public final class SpoilerMatcher {
         public final String title;
         public final List<String> keywords;
         public final List<String> franchise;
+        // Worked out once, so checking text is fast: [original, normalised, squashed]
+        final String[][] normalTerms;
+        final String[][] broadTerms;
 
         public Film(String title, List<String> keywords, List<String> franchise) {
             this.title = title;
             this.keywords = keywords;
             this.franchise = franchise;
+            List<String> normal = new ArrayList<>();
+            normal.add(title);
+            normal.addAll(keywords);
+            List<String> all = new ArrayList<>(normal);
+            all.addAll(franchise);
+            this.normalTerms = prepare(normal);
+            this.broadTerms = prepare(all);
+        }
+
+        private static String[][] prepare(List<String> terms) {
+            List<String[]> out = new ArrayList<>();
+            for (String t : terms) {
+                String n = norm(t);
+                if (n.trim().length() < 3) continue;
+                out.add(new String[]{t, n, n.replace(" ", "")});
+            }
+            return out.toArray(new String[0][]);
         }
     }
 
@@ -120,25 +140,30 @@ public final class SpoilerMatcher {
 
     /** Normal check: film title plus its specific words. */
     public static Verdict check(String text, List<Film> films) {
-        for (Film f : films) {
-            List<String> terms = new ArrayList<>();
-            terms.add(f.title);
-            terms.addAll(f.keywords);
-            String hit = findTerm(text, terms);
-            if (hit != null) return new Verdict(f.title, hit);
-        }
-        return null;
+        return match(text, films, false);
     }
 
     /** Bunker mode check: also the broad franchise words. */
     public static Verdict checkBroad(String text, List<Film> films) {
+        return match(text, films, true);
+    }
+
+    private static Verdict match(String text, List<Film> films, boolean broad) {
+        if (text == null) return null;
+        String normText = norm(text);
+        List<String> hashtags = null;
         for (Film f : films) {
-            List<String> terms = new ArrayList<>();
-            terms.add(f.title);
-            terms.addAll(f.keywords);
-            terms.addAll(f.franchise);
-            String hit = findTerm(text, terms);
-            if (hit != null) return new Verdict(f.title, hit);
+            for (String[] t : broad ? f.broadTerms : f.normalTerms) {
+                if (normText.contains(t[1])) return new Verdict(f.title, t[0]);
+                if (t[2].length() >= 4 && text.indexOf('#') >= 0) {
+                    if (hashtags == null) {
+                        hashtags = new ArrayList<>();
+                        Matcher m = HASHTAG.matcher(text.toLowerCase(Locale.ROOT));
+                        while (m.find()) hashtags.add(m.group().substring(1));
+                    }
+                    for (String h : hashtags) if (h.contains(t[2])) return new Verdict(f.title, t[0]);
+                }
+            }
         }
         return null;
     }
