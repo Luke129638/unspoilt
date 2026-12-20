@@ -5,8 +5,8 @@ permission to read the text on screen (on the phone only) and draw covers over a
 mentions a film on your list.
 
 - **Normal mode:** covers individual comments, captions and titles. Tap a cover to read it.
-- **Bunker mode:** covers the whole screen for any video about the film or its franchise, mutes
-  it, and gives you **Next video**, **Go back** and **Show anyway** buttons.
+- **Bunker mode:** covers the whole screen for any video about the film or its franchise and
+  mutes it. Swipe up or down to skip, as normal; your swipes pass straight through the cover.
 
 ## Building the app file (APK)
 

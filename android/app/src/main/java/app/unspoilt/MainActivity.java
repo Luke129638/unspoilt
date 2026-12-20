@@ -166,7 +166,7 @@ public class MainActivity extends Activity {
         divLp.topMargin = dp(16);
         divLp.bottomMargin = dp(16);
         modes.addView(divider, divLp);
-        modes.addView(toggle("Bunker mode", "Black out every video about these films or their franchise, mute it, and cover every comments section.",
+        modes.addView(toggle("Bunker mode", "Black out every video about these films or their franchise and mute it. Swipe to skip. Every comments section is covered too.",
                 prefs.bunker(), checked -> prefs.setBunker(checked)));
         root.addView(modes);
 
@@ -246,7 +246,6 @@ public class MainActivity extends Activity {
         dialog().setTitle("How Unspoilt uses accessibility")
                 .setMessage("Unspoilt uses Android\u2019s AccessibilityService permission to read the text shown in the TikTok and YouTube apps, such as comments, captions and video titles, so it can cover the ones that mention films you haven\u2019t seen.\n\n"
                         + "This happens only on your phone. Unspoilt doesn\u2019t store, share or send anything on your screen, and it ignores every other app.\n\n"
-                        + "In Bunker mode it can also swipe to the next video or go back when you tap those buttons.\n\n"
                         + "On the next screen, tap Unspoilt and switch it on.")
                 .setPositiveButton("Agree and continue", (d, w) -> openAccessibilitySettings())
                 .setNegativeButton("Not now", null)

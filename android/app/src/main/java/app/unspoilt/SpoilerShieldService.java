@@ -1,9 +1,7 @@
 package app.unspoilt;
 
 import android.accessibilityservice.AccessibilityService;
-import android.accessibilityservice.GestureDescription;
 import android.content.SharedPreferences;
-import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
@@ -88,6 +86,7 @@ public class SpoilerShieldService extends AccessibilityService {
     private final Map<String, Integer> coverKinds = new HashMap<>();
     private final Set<String> revealed = new HashSet<>();
     private final Map<String, String> flaggedLists = new HashMap<>(); // comments list key -> film
+    private final Set<String> maybeLists = new HashSet<>();            // flagged by Bunker mode, not by a match
 
     private WindowManager windowManager;
     private Prefs prefs;
@@ -126,6 +125,7 @@ public class SpoilerShieldService extends AccessibilityService {
         broadCache.clear();
         revealed.clear();
         flaggedLists.clear();
+        maybeLists.clear();
         removeAllCovers();
         scheduleScan();
     };
@@ -353,11 +353,17 @@ public class SpoilerShieldService extends AccessibilityService {
         final Rect rect;
         final int kind;
         final String film;
+        final boolean maybe;
 
         Wanted(Rect rect, int kind, String film) {
+            this(rect, kind, film, false);
+        }
+
+        Wanted(Rect rect, int kind, String film, boolean maybe) {
             this.rect = rect;
             this.kind = kind;
             this.film = film;
+            this.maybe = maybe;
         }
     }
 
@@ -429,22 +435,28 @@ public class SpoilerShieldService extends AccessibilityService {
         // While the comments sheet is open the caption may be hidden, so keep the last answer.
         if (commentLists.isEmpty() || filmNow != null) videoFilm = filmNow;
 
-        // Comments: cover if the video is about a film, any comment mentions one, or Bunker mode is on.
+        // Comments.
+        //  - Normal mode: cover only when a comment on screen actually mentions a film (we KNOW).
+        //  - Bunker mode: cover every comments section (it MAY contain spoilers).
+        maybeLists.retainAll(lists.keySet());
         for (ListInfo l : commentLists) {
-            if (flaggedLists.containsKey(l.key)) continue;
-            String film = videoFilm;
-            if (film == null) {
-                for (Item item : items) {
-                    if (item.list != l) continue;
-                    SpoilerMatcher.Verdict v = bunker ? broad(item.text) : normal(item.text);
-                    if (v != null) {
-                        film = v.film;
-                        break;
-                    }
+            if (flaggedLists.containsKey(l.key) && !maybeLists.contains(l.key)) continue; // already known
+            String known = null;
+            for (Item item : items) {
+                if (item.list != l) continue;
+                SpoilerMatcher.Verdict v = bunker ? broad(item.text) : normal(item.text);
+                if (v != null) {
+                    known = v.film;
+                    break;
                 }
             }
-            if (film == null && bunker) film = "the films on your list";
-            if (film != null) flaggedLists.put(l.key, film);
+            if (known != null) {
+                flaggedLists.put(l.key, known);
+                maybeLists.remove(l.key);
+            } else if (bunker && !flaggedLists.containsKey(l.key)) {
+                flaggedLists.put(l.key, videoFilm != null ? videoFilm : "");
+                maybeLists.add(l.key);
+            }
         }
 
         int navTop = navigationTop(screenH);
@@ -474,12 +486,13 @@ public class SpoilerShieldService extends AccessibilityService {
             }
         }
         for (Map.Entry<String, String> e : flaggedLists.entrySet()) {
-            String key = "l:" + e.getKey();
+            boolean maybe = maybeLists.contains(e.getKey());
+            String key = "l:" + (maybe ? "maybe:" : "known:") + e.getKey();
             ListInfo list = lists.get(e.getKey());
             if (list == null || revealed.contains(key)) continue;
             // The whole sheet: from just above its "Comments" header to the bottom of the screen.
             Rect sheet = new Rect(0, commentsSheetTop(list, screenH), screenW, screenH);
-            wanted.put(key, new Wanted(sheet, KIND_LIST, e.getValue()));
+            wanted.put(key, new Wanted(sheet, KIND_LIST, e.getValue(), maybe));
         }
 
         // Covers inside a covered comments section are redundant.
@@ -587,7 +600,7 @@ public class SpoilerShieldService extends AccessibilityService {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Style.INK_GLASS);
+        bg.setColor(Style.INK); // fully opaque: nothing underneath shows through
         bg.setCornerRadius(w.kind == KIND_LIST ? dp(18) : dp(4));
         box.setBackground(bg);
         box.setClickable(true); // nothing underneath can be tapped by accident
@@ -602,12 +615,14 @@ public class SpoilerShieldService extends AccessibilityService {
         boolean roomy = w.rect.height() >= dp(150);
         if (w.kind == KIND_LIST || roomy) {
             box.setPadding(dp(28), dp(24), dp(28), dp(24));
-            TextView title = Style.text(this,
-                    w.kind == KIND_LIST ? "These comments\ncontain spoilers" : "Spoilers ahead",
-                    w.kind == KIND_LIST ? 24 : 20, Style.PAPER, Style.display(this));
+            String heading = w.kind != KIND_LIST ? "Spoilers ahead"
+                    : w.maybe ? "This comment section\nmay contain spoilers"
+                    : "This comment section\ncontains spoilers";
+            TextView title = Style.text(this, heading, w.kind == KIND_LIST ? 24 : 20, Style.PAPER, Style.display(this));
             title.setGravity(Gravity.CENTER);
             box.addView(title);
-            TextView sub = Style.text(this, "about " + w.film, 16, Style.STONE, Style.regular(this));
+            String detail = w.film.isEmpty() ? "Bunker mode is on" : "about " + w.film;
+            TextView sub = Style.text(this, detail, 16, Style.STONE, Style.regular(this));
             sub.setGravity(Gravity.CENTER);
             sub.setPadding(0, dp(8), 0, dp(20));
             box.addView(sub);
@@ -654,88 +669,62 @@ public class SpoilerShieldService extends AccessibilityService {
             return;
         }
 
-        // Backdrop: hides the video, but swipes pass straight through to TikTok/YouTube.
-        View backdrop = new View(this);
-        backdrop.setBackgroundColor(Style.INK);
-        WindowManager.LayoutParams backLp = overlayParams(
-                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, false);
-        if (!addOverlay(backdrop, backLp)) return;
-        bunkerBackdrop = backdrop;
-
-        // Card: the only part that takes taps.
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setGravity(Gravity.CENTER_HORIZONTAL);
-        card.setPadding(dp(8), dp(8), dp(8), dp(8));
+        // The whole cover lets every touch through, so swiping up or down scrolls TikTok/YouTube
+        // exactly as normal: the app's own scrolling, at full smoothness. Only "Show anyway" takes taps.
+        LinearLayout cover = new LinearLayout(this);
+        cover.setOrientation(LinearLayout.VERTICAL);
+        cover.setGravity(Gravity.CENTER);
+        cover.setBackgroundColor(Style.INK);
+        cover.setPadding(dp(32), dp(32), dp(32), dp(32));
 
         TextView title = Style.text(this, "Bunker mode", 36, Style.PAPER, Style.display(this));
         title.setGravity(Gravity.CENTER);
-        card.addView(title);
+        cover.addView(title);
 
         bunkerMessage = Style.text(this, "This video looks like it\u2019s about " + v.film + ".", 17, Style.STONE, Style.regular(this));
         bunkerMessage.setGravity(Gravity.CENTER);
-        bunkerMessage.setPadding(0, dp(10), 0, dp(26));
-        card.addView(bunkerMessage);
+        bunkerMessage.setPadding(0, dp(10), 0, dp(40));
+        cover.addView(bunkerMessage);
 
-        int buttonW = cardWidth();
-        card.addView(Style.primary(this, "Next video", view -> nextVideo()), buttonParams(buttonW, 0));
-        card.addView(Style.secondary(this, "Go back", view -> performGlobalAction(GLOBAL_ACTION_BACK)), buttonParams(buttonW, 12));
+        SwipePrompt prompt = new SwipePrompt(this);
+        cover.addView(prompt, new LinearLayout.LayoutParams(dp(72), dp(150)));
+
+        TextView hint = Style.text(this, "Swipe up or down to skip", 17, Style.PAPER, Style.medium(this));
+        hint.setGravity(Gravity.CENTER);
+        hint.setPadding(0, dp(18), 0, 0);
+        cover.addView(hint);
+
+        WindowManager.LayoutParams coverLp = overlayParams(
+                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, false);
+        if (!addOverlay(cover, coverLp)) return;
+        bunkerBackdrop = cover;
+        prompt.start();
+
+        // "Show anyway": a small button near the bottom, the only part that takes taps.
         Button show = Style.secondary(this, "Show anyway", view -> {
             bunkerRevealedKey = bunkerKey;
             holdCoverUntil = 0;
             lastBunkerMatchAt = 0;
             hideBunker();
         });
-        show.setBackground(null);
-        show.setTextColor(Style.STONE);
-        card.addView(show, buttonParams(buttonW, 8));
-
-        TextView hint = Style.text(this, "You can also swipe up to skip, as usual.", 14, Style.MUTED, Style.regular(this));
-        hint.setGravity(Gravity.CENTER);
-        hint.setPadding(0, dp(14), 0, 0);
-        card.addView(hint);
-
-        WindowManager.LayoutParams cardLp = overlayParams(cardWidth() + dp(16),
-                WindowManager.LayoutParams.WRAP_CONTENT, true);
-        cardLp.gravity = Gravity.CENTER;
-        if (addOverlay(card, cardLp)) bunkerCard = card;
+        WindowManager.LayoutParams showLp = overlayParams(dp(180), dp(48), true);
+        showLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        showLp.y = dp(120);
+        if (addOverlay(show, showLp)) bunkerCard = show;
         if (confirmed) mute(true);
-    }
-
-    private LinearLayout.LayoutParams buttonParams(int width, int topMarginDp) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(width, dp(50));
-        lp.topMargin = dp(topMarginDp);
-        return lp;
-    }
-
-    /** Leaves a margin either side of the card, so swipes there reach the app. */
-    private int cardWidth() {
-        int screenW = getResources().getDisplayMetrics().widthPixels;
-        return Math.min(dp(280), screenW - dp(140));
-    }
-
-    /**
-     * Swipe up beside the card, exactly as a finger would. The backdrop lets touches
-     * through, so the swipe reaches TikTok/YouTube while the video stays hidden.
-     * (Asking the app to "scroll forward" sometimes went sideways to the creator's profile.)
-     */
-    private void nextVideo() {
-        holdCoverUntil = System.currentTimeMillis() + 700;
-        DisplayMetrics dm = getResources().getDisplayMetrics();
-        float x = dp(44);
-        Path path = new Path();
-        path.moveTo(x, dm.heightPixels * 0.72f);
-        path.lineTo(x, dm.heightPixels * 0.28f);
-        GestureDescription gesture = new GestureDescription.Builder()
-                .addStroke(new GestureDescription.StrokeDescription(path, 0, 180))
-                .build();
-        dispatchGesture(gesture, null, null);
-        handler.postDelayed(this::scheduleScan, 350);
     }
 
     private void hideBunker() {
         if (bunkerCard != null) safeRemove(bunkerCard);
-        if (bunkerBackdrop != null) safeRemove(bunkerBackdrop);
+        if (bunkerBackdrop != null) {
+            if (bunkerBackdrop instanceof LinearLayout) {
+                LinearLayout c = (LinearLayout) bunkerBackdrop;
+                for (int i = 0; i < c.getChildCount(); i++) {
+                    if (c.getChildAt(i) instanceof SwipePrompt) ((SwipePrompt) c.getChildAt(i)).stop();
+                }
+            }
+            safeRemove(bunkerBackdrop);
+        }
         bunkerCard = null;
         bunkerBackdrop = null;
         bunkerMessage = null;

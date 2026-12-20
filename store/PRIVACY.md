@@ -21,7 +21,7 @@ If you switch on AI filtering, the text of comments on the page you're viewing, 
 We don't sell your data, use it for advertising, or share it with anyone except the providers named above, who process it only to run Unspoilt.
 
 ## Android accessibility permission
-The Android app uses Android's AccessibilityService permission only to read text in the TikTok and YouTube apps and draw covers over spoilers, and (in Bunker mode, when you tap the buttons) to swipe to the next video or go back. This happens on your phone and nothing is transmitted.
+The Android app uses Android's AccessibilityService permission only to read text in the TikTok and YouTube apps and draw covers over spoilers. This happens on your phone and nothing is transmitted.
 
 ## Children
 Unspoilt isn't directed at children under 13 [or the age required in your country].

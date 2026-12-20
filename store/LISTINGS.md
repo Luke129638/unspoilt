@@ -83,7 +83,7 @@ Two ways to package it (needs a paid Apple Developer Program membership to publi
 **Accessibility declaration** (Play Console ▸ App content ▸ Sensitive permissions):
 - Is it an accessibility tool? **No**.
 - What the service does:
-  > Unspoilt reads text displayed in the TikTok and YouTube apps (comments, captions and video titles) to find mentions of films the user has said they haven't seen, and draws covers over that text. In the optional Bunker mode it covers the whole screen and, only when the user taps the buttons, performs a swipe to the next video or a Back action. All processing is on the device; no screen content is stored or transmitted.
+  > Unspoilt reads text displayed in the TikTok and YouTube apps (comments, captions and video titles) to find mentions of films the user has said they haven't seen, and draws covers over that text. In the optional Bunker mode it covers the whole screen while letting the user's own swipes pass through to the app. It doesn't perform any actions or gestures. All processing is on the device; no screen content is stored or transmitted.
 - **Prominent disclosure:** shown in the app before the user is sent to Accessibility settings ("How Unspoilt uses accessibility"). Record a short video of this flow for the review form.
 
 **Data safety form:** No data collected or shared (keyword filtering runs on the device).
