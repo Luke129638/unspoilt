@@ -3,7 +3,6 @@ package app.unspoilt;
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
 import android.content.SharedPreferences;
-import android.graphics.Color;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
@@ -28,6 +27,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -39,11 +39,11 @@ import java.util.regex.Pattern;
  * mentions a film on the watchlist. Everything happens on the phone: no screen text
  * is stored or sent anywhere.
  *
- *  - Comments: if any visible comment mentions a film, the whole comments section is
- *    covered with one panel ("These comments contain spoilers"). It stays put while
- *    scrolling and until the comments are closed or the user taps "Show anyway".
- *  - Other lists (feeds, search results): the matching row is covered.
- *  - Bunker mode: the whole screen is covered and muted.
+ * Covers are always large panels, never small boxes:
+ *  - Comments: the whole comments section ("These comments contain spoilers").
+ *  - Captions: the whole caption block, edge to edge.
+ *  - Feeds and search results: the whole video tile.
+ *  - Bunker mode: the whole screen, muted. Swipes pass through it, so you can scroll on.
  */
 public class SpoilerShieldService extends AccessibilityService {
 
@@ -51,29 +51,34 @@ public class SpoilerShieldService extends AccessibilityService {
     static final Set<String> TARGET_APPS = new HashSet<>(Arrays.asList(
             "com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.google.android.youtube"));
 
-    /** Headers that sit above a comments list: "Comments", "1,234 comments", "12.5K comments". */
+    /** Headers above a comments list: "Comments", "1,234 comments", "12.5K comments". */
     private static final Pattern COMMENTS_HEADER = Pattern.compile(
             "^\\s*([\\d.,]+\\s*[kKmM]?\\s+)?comments?\\b.*", Pattern.CASE_INSENSITIVE);
+    /** Text that only appears on comment rows: "Reply", "View 12 replies", "3 replies". */
+    private static final Pattern REPLY_MARKER = Pattern.compile(
+            "^\\s*(reply|replies|view( \\d+)? (more )?repl(y|ies)|[\\d.,]+[kKmM]? repl(y|ies))\\s*$", Pattern.CASE_INSENSITIVE);
 
-    private static final long SCAN_DELAY_MS = 120;
+    /** Scan at most this often. A throttle, not a debounce: TikTok changes the screen
+     *  constantly while a video plays, and a debounce would keep postponing the scan. */
+    private static final long SCAN_INTERVAL_MS = 60;
     private static final int MAX_NODES = 2500;
-    private static final int MAX_ROW_COVERS = 20;
-    private static final int ORANGE = Color.rgb(234, 88, 12);
-    private static final int DARK = Color.rgb(28, 25, 23);
-    private static final int FROSTED = Color.argb(246, 28, 25, 23);
+    private static final int MAX_COVERS = 12;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Runnable scanTask = this::scan;
+    private boolean scanQueued = false;
+    private final Runnable scanTask = () -> {
+        scanQueued = false;
+        scan();
+    };
 
-    // Row covers (feeds, captions): move with scrolling.
-    private final Map<String, View> rowCovers = new HashMap<>();
-    private final Map<String, WindowManager.LayoutParams> rowParams = new HashMap<>();
-    private final Set<String> revealedTexts = new HashSet<>();
-
-    // Comments-section covers: fixed to the comments list.
-    private final Map<String, View> listCovers = new HashMap<>();
-    private final Map<String, String> flaggedLists = new HashMap<>(); // list key -> film
-    private final Set<String> revealedLists = new HashSet<>();
+    // Panels over comments, captions and tiles.
+    private static final int KIND_LIST = 0;
+    private static final int KIND_MOVING = 1;
+    private final Map<String, View> covers = new HashMap<>();
+    private final Map<String, WindowManager.LayoutParams> coverParams = new HashMap<>();
+    private final Map<String, Integer> coverKinds = new HashMap<>();
+    private final Set<String> revealed = new HashSet<>();
+    private final Map<String, String> flaggedLists = new HashMap<>(); // comments list key -> film
 
     private WindowManager windowManager;
     private Prefs prefs;
@@ -81,16 +86,17 @@ public class SpoilerShieldService extends AccessibilityService {
     private boolean enabled = true;
     private boolean bunker = false;
 
-    private View bunkerCover;
-    private WindowManager.LayoutParams bunkerParams;
-    private String bunkerKey;
+    // Bunker mode: a backdrop that hides the video but lets swipes through, and a card with the buttons.
+    private View bunkerBackdrop;
+    private View bunkerCard;
+    private TextView bunkerMessage;
     private String bunkerRevealedKey;
+    private String bunkerKey;
     private boolean weMuted = false;
 
     private final SharedPreferences.OnSharedPreferenceChangeListener prefsListener = (sp, key) -> {
         loadPrefs();
-        revealedTexts.clear();
-        revealedLists.clear();
+        revealed.clear();
         flaggedLists.clear();
         removeAllCovers();
         scheduleScan();
@@ -122,22 +128,22 @@ public class SpoilerShieldService extends AccessibilityService {
             return;
         }
 
-        // Move row covers with the content while scrolling, so spoilers don't peek out.
+        // Move caption/tile covers with the content while scrolling, so nothing peeks out.
         if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_SCROLLED && Build.VERSION.SDK_INT >= 28) {
             int dy = event.getScrollDeltaY();
-            if (dy != 0) shiftRowCovers(-dy);
+            if (dy != 0) shiftMovingCovers(-dy);
         }
         scheduleScan();
     }
 
     private void scheduleScan() {
-        handler.removeCallbacks(scanTask);
-        handler.postDelayed(scanTask, SCAN_DELAY_MS);
+        if (scanQueued) return;
+        scanQueued = true;
+        handler.postDelayed(scanTask, SCAN_INTERVAL_MS);
     }
 
     // ---------- Reading the screen ----------
 
-    /** A scrolling list on screen (comments, feed, search results...). */
     private static final class ListInfo {
         final Rect bounds;
         final String viewId;
@@ -150,18 +156,20 @@ public class SpoilerShieldService extends AccessibilityService {
         }
     }
 
-    /** A piece of visible text, with the list and row it sits in (if any). */
+    /** A piece of visible text, with the list, row and caption block it sits in. */
     private static final class Item {
         final String text;
         final Rect bounds;
         final ListInfo list;
         final Rect row;
+        final Rect block;
 
-        Item(String text, Rect bounds, ListInfo list, Rect row) {
+        Item(String text, Rect bounds, ListInfo list, Rect row, Rect block) {
             this.text = text;
             this.bounds = bounds;
             this.list = list;
             this.row = row;
+            this.block = block;
         }
     }
 
@@ -169,27 +177,28 @@ public class SpoilerShieldService extends AccessibilityService {
         final AccessibilityNodeInfo node;
         final ListInfo list;
         final Rect row;
+        final Rect block;
 
-        Frame(AccessibilityNodeInfo node, ListInfo list, Rect row) {
+        Frame(AccessibilityNodeInfo node, ListInfo list, Rect row, Rect block) {
             this.node = node;
             this.list = list;
             this.row = row;
+            this.block = block;
         }
     }
 
     private final List<Item> items = new ArrayList<>();
     private final Map<String, ListInfo> lists = new HashMap<>();
-    private AccessibilityNodeInfo biggestScroller;
-    private int biggestScrollerArea;
+    private final Set<String> listsWithReplies = new HashSet<>();
 
     private void collect(AccessibilityNodeInfo root) {
         items.clear();
         lists.clear();
-        biggestScroller = null;
-        biggestScrollerArea = 0;
+        listsWithReplies.clear();
+        int blockLimit = screenArea() * 35 / 100;
 
         ArrayDeque<Frame> stack = new ArrayDeque<>();
-        stack.push(new Frame(root, null, null));
+        stack.push(new Frame(root, null, null, null));
         int visited = 0;
         while (!stack.isEmpty() && visited < MAX_NODES) {
             Frame f = stack.pop();
@@ -199,42 +208,47 @@ public class SpoilerShieldService extends AccessibilityService {
 
             Rect r = new Rect();
             node.getBoundsInScreen(r);
+            int area = r.width() * r.height();
+
+            // The first (largest) container under 35% of the screen is the "block" a caption lives in.
+            Rect block = f.block;
+            if (block == null && area > 0 && area <= blockLimit) block = r;
 
             ListInfo childList = f.list;
-            boolean isList = node.isScrollable() && r.width() > 0 && r.height() > 0;
+            boolean isList = node.isScrollable() && area > 0;
             if (isList) {
                 childList = new ListInfo(r, node.getViewIdResourceName());
                 lists.put(childList.key, childList);
-                int area = r.width() * r.height();
-                if (area > biggestScrollerArea) {
-                    biggestScrollerArea = area;
-                    biggestScroller = node;
-                }
             }
 
             CharSequence text = node.getText();
             if (text == null || text.length() < 4) text = node.getContentDescription();
-            if (text != null && text.length() >= 4 && !node.isEditable() && r.width() > 0 && r.height() > 0) {
-                items.add(new Item(text.toString(), r, f.list, f.row));
+            if (text != null && !node.isEditable() && area > 0) {
+                String s = text.toString();
+                if (f.list != null && REPLY_MARKER.matcher(s).matches()) listsWithReplies.add(f.list.key);
+                if (s.length() >= 4) items.add(new Item(s, r, f.list, f.row, block));
             }
 
             for (int i = node.getChildCount() - 1; i >= 0; i--) {
                 AccessibilityNodeInfo child = node.getChild(i);
                 if (child == null) continue;
                 Rect childRow = f.row;
+                Rect childBlock = block;
                 if (isList) {
                     // A direct child of a list is one row (one comment, one video tile).
                     childRow = new Rect();
                     child.getBoundsInScreen(childRow);
+                    childBlock = null; // blocks are worked out inside each row
                 }
-                stack.push(new Frame(child, childList, childRow));
+                stack.push(new Frame(child, childList, childRow, childBlock));
             }
         }
     }
 
-    /** Is this list a comments section? Checks its ID, then for a "Comments" header just above it. */
+    /** Is this list a comments section? Its ID, "Reply" buttons in its rows, or a "Comments" header above it. */
     private boolean isCommentsList(ListInfo list) {
         if (list.viewId.toLowerCase(Locale.ROOT).contains("comment")) return true;
+        if (listsWithReplies.contains(list.key)) return true;
         int above = dp(170);
         for (Item it : items) {
             if (it.text.length() > 40 || !COMMENTS_HEADER.matcher(it.text).matches()) continue;
@@ -245,6 +259,18 @@ public class SpoilerShieldService extends AccessibilityService {
         return false;
     }
 
+    private static final class Wanted {
+        final Rect rect;
+        final int kind;
+        final String film;
+
+        Wanted(Rect rect, int kind, String film) {
+            this.rect = rect;
+            this.kind = kind;
+            this.film = film;
+        }
+    }
+
     private void scan() {
         if (windowManager == null) return;
         if (!enabled || films.isEmpty()) {
@@ -252,7 +278,7 @@ public class SpoilerShieldService extends AccessibilityService {
             return;
         }
         AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root == null) return; // screen is changing; try again on the next event
+        if (root == null) return; // screen is changing; the next event scans again
         CharSequence pkg = root.getPackageName();
         if (pkg == null || !TARGET_APPS.contains(pkg.toString())) {
             removeAllCovers();
@@ -267,67 +293,79 @@ public class SpoilerShieldService extends AccessibilityService {
                 SpoilerMatcher.Verdict v = SpoilerMatcher.checkBroad(item.text, films);
                 if (v == null) continue;
                 String key = v.film + "|" + item.text;
-                if (key.equals(bunkerRevealedKey)) break; // user chose "Show anyway" for this video
-                showBunkerCover(v, key);
-                removeRowCovers();
-                removeListCovers();
+                if (key.equals(bunkerRevealedKey)) break; // "Show anyway" for this video
+                showBunker(v, key);
+                removePanels();
                 return;
             }
         }
-        hideBunkerCover();
+        hideBunker();
 
-        // Forget comment sections that have closed.
-        flaggedLists.keySet().retainAll(lists.keySet());
-        revealedLists.retainAll(lists.keySet());
+        flaggedLists.keySet().retainAll(lists.keySet()); // forget comment sections that closed
+        int screenW = getResources().getDisplayMetrics().widthPixels;
+        int halfScreen = screenArea() / 2;
 
-        Map<String, Rect> wantedRows = new HashMap<>();
+        Map<String, Wanted> wanted = new LinkedHashMap<>();
         for (Item item : items) {
             SpoilerMatcher.Verdict v = bunker
                     ? SpoilerMatcher.checkBroad(item.text, films)
                     : SpoilerMatcher.check(item.text, films);
             if (v == null) continue;
 
+            // 1. Inside a comments section: cover the whole section.
             if (item.list != null && isCommentsList(item.list)) {
                 if (!flaggedLists.containsKey(item.list.key)) flaggedLists.put(item.list.key, v.film);
                 continue;
             }
-            if (revealedTexts.contains(item.text) || wantedRows.size() >= MAX_ROW_COVERS) continue;
-            Rect area = new Rect(item.row != null ? item.row : item.bounds);
-            if (item.list != null) area.intersect(item.list.bounds); // don't spill outside the list
-            // A "row" that fills most of the screen is a whole video page (e.g. the TikTok feed):
-            // outside Bunker mode, cover just the text, not the entire video.
-            if (area.width() * area.height() > screenArea() / 2) area = new Rect(item.bounds);
-            if (area.width() > 0 && area.height() > 0) wantedRows.put(item.text + "@" + area.flattenToString(), area);
+            // 2. A video tile in a feed or search results: cover the whole tile.
+            Rect area;
+            if (item.row != null && item.row.width() * item.row.height() <= halfScreen) {
+                area = new Rect(item.row);
+                if (item.list != null) area.intersect(item.list.bounds);
+            } else {
+                // 3. A caption on a full-screen video: cover the caption block, edge to edge.
+                area = new Rect(item.block != null ? item.block : item.bounds);
+                area.left = 0;
+                area.right = screenW;
+                area.top -= dp(8);
+                area.bottom += dp(8);
+            }
+            if (area.width() <= 0 || area.height() <= 0) continue;
+            String key = "m:" + area.flattenToString();
+            if (!revealed.contains(key) && !wanted.containsKey(key) && wanted.size() < MAX_COVERS) {
+                wanted.put(key, new Wanted(area, KIND_MOVING, v.film));
+            }
+        }
+        for (Map.Entry<String, String> e : flaggedLists.entrySet()) {
+            String key = "l:" + e.getKey();
+            ListInfo list = lists.get(e.getKey());
+            if (list != null && !revealed.contains(key)) wanted.put(key, new Wanted(list.bounds, KIND_LIST, e.getValue()));
         }
 
-        updateListCovers();
-        // Rows inside a covered comments section don't need their own covers.
-        if (!listCovers.isEmpty()) {
-            Iterator<Map.Entry<String, Rect>> it = wantedRows.entrySet().iterator();
-            while (it.hasNext()) {
-                Rect r = it.next().getValue();
-                for (String key : listCovers.keySet()) {
-                    ListInfo l = lists.get(key);
-                    if (l != null && l.bounds.contains(r)) {
-                        it.remove();
-                        break;
-                    }
+        // Covers inside a covered comments section are redundant.
+        Iterator<Map.Entry<String, Wanted>> it = wanted.entrySet().iterator();
+        while (it.hasNext()) {
+            Wanted w = it.next().getValue();
+            if (w.kind != KIND_MOVING) continue;
+            for (Wanted other : wanted.values()) {
+                if (other.kind == KIND_LIST && other.rect.contains(w.rect)) {
+                    it.remove();
+                    break;
                 }
             }
         }
-        updateRowCovers(wantedRows);
+        updatePanels(wanted);
     }
 
-    // ---------- Window helpers ----------
+    // ---------- Panels ----------
 
-    private WindowManager.LayoutParams overlayParams(int width, int height) {
+    private WindowManager.LayoutParams overlayParams(int width, int height, boolean touchable) {
+        int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
+        if (!touchable) flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                width, height,
-                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.TRANSLUCENT);
+                width, height, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, flags, PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START;
         if (Build.VERSION.SDK_INT >= 28) {
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
@@ -345,231 +383,186 @@ public class SpoilerShieldService extends AccessibilityService {
         }
     }
 
-    // ---------- Comments-section covers ----------
-
-    private void updateListCovers() {
-        Iterator<Map.Entry<String, View>> it = listCovers.entrySet().iterator();
-        while (it.hasNext()) {
-            Map.Entry<String, View> e = it.next();
-            if (!flaggedLists.containsKey(e.getKey()) || revealedLists.contains(e.getKey())) {
-                safeRemove(e.getValue());
-                it.remove();
-            }
-        }
-        for (Map.Entry<String, String> e : flaggedLists.entrySet()) {
-            String key = e.getKey();
-            if (listCovers.containsKey(key) || revealedLists.contains(key)) continue;
-            ListInfo list = lists.get(key);
-            if (list == null) continue;
-            WindowManager.LayoutParams lp = overlayParams(list.bounds.width(), list.bounds.height());
-            lp.x = list.bounds.left;
-            lp.y = list.bounds.top;
-            View cover = makeListCover(key, e.getValue());
-            if (addOverlay(cover, lp)) listCovers.put(key, cover);
-        }
-    }
-
-    private View makeListCover(final String key, String film) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER);
-        box.setPadding(dp(24), dp(24), dp(24), dp(24));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(FROSTED);
-        bg.setCornerRadius(dp(14));
-        box.setBackground(bg);
-        box.setClickable(true); // stops taps reaching the comments underneath
-
-        TextView title = new TextView(this);
-        title.setText("These comments contain spoilers");
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(18);
-        title.setGravity(Gravity.CENTER);
-        box.addView(title);
-
-        TextView sub = new TextView(this);
-        sub.setText("for " + film);
-        sub.setTextColor(Color.rgb(254, 215, 170));
-        sub.setTextSize(14);
-        sub.setGravity(Gravity.CENTER);
-        sub.setPadding(0, dp(6), 0, dp(18));
-        box.addView(sub);
-
-        box.addView(orangeButton("Show anyway", v -> {
-            revealedLists.add(key);
-            updateListCovers();
-        }));
-        return box;
-    }
-
-    private void removeListCovers() {
-        for (View v : listCovers.values()) safeRemove(v);
-        listCovers.clear();
-    }
-
-    // ---------- Row covers (feeds, captions) ----------
-
-    private void updateRowCovers(Map<String, Rect> wanted) {
-        Iterator<Map.Entry<String, View>> it = rowCovers.entrySet().iterator();
+    private void updatePanels(Map<String, Wanted> wanted) {
+        Iterator<Map.Entry<String, View>> it = covers.entrySet().iterator();
         while (it.hasNext()) {
             Map.Entry<String, View> e = it.next();
             if (!wanted.containsKey(e.getKey())) {
                 safeRemove(e.getValue());
-                rowParams.remove(e.getKey());
+                coverParams.remove(e.getKey());
+                coverKinds.remove(e.getKey());
                 it.remove();
             }
         }
-        for (Map.Entry<String, Rect> e : wanted.entrySet()) {
+        for (Map.Entry<String, Wanted> e : wanted.entrySet()) {
             String key = e.getKey();
-            Rect r = e.getValue();
-            View existing = rowCovers.get(key);
-            WindowManager.LayoutParams lp = rowParams.get(key);
-            if (existing != null && lp != null) {
-                if (lp.x != r.left || lp.y != r.top) {
-                    lp.x = r.left;
-                    lp.y = r.top;
-                    safeUpdate(existing, lp);
-                }
-                continue;
-            }
-            lp = overlayParams(r.width(), r.height());
-            lp.x = r.left;
-            lp.y = r.top;
-            String text = key.substring(0, key.lastIndexOf('@'));
-            View cover = makeRowCover(text);
-            if (addOverlay(cover, lp)) {
-                rowCovers.put(key, cover);
-                rowParams.put(key, lp);
+            Wanted w = e.getValue();
+            if (covers.containsKey(key)) continue;
+            WindowManager.LayoutParams lp = overlayParams(w.rect.width(), w.rect.height(), true);
+            lp.x = w.rect.left;
+            lp.y = w.rect.top;
+            View panel = makePanel(key, w);
+            if (addOverlay(panel, lp)) {
+                covers.put(key, panel);
+                coverParams.put(key, lp);
+                coverKinds.put(key, w.kind);
             }
         }
     }
 
-    private View makeRowCover(final String text) {
-        TextView v = new TextView(this);
-        v.setText("Spoiler hidden · tap to show");
-        v.setTextColor(Color.rgb(254, 215, 170));
-        v.setTextSize(13);
-        v.setGravity(Gravity.CENTER);
+    private View makePanel(final String key, Wanted w) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(FROSTED);
-        bg.setCornerRadius(dp(10));
-        v.setBackground(bg);
-        v.setOnClickListener(view -> {
-            revealedTexts.add(text);
-            scheduleScan();
-        });
-        return v;
+        bg.setColor(Style.INK_GLASS);
+        bg.setCornerRadius(w.kind == KIND_LIST ? dp(18) : dp(4));
+        box.setBackground(bg);
+        box.setClickable(true); // nothing underneath can be tapped by accident
+        View.OnClickListener reveal = v -> {
+            revealed.add(key);
+            View cover = covers.remove(key);
+            coverParams.remove(key);
+            coverKinds.remove(key);
+            if (cover != null) safeRemove(cover);
+        };
+
+        boolean roomy = w.rect.height() >= dp(150);
+        if (w.kind == KIND_LIST || roomy) {
+            box.setPadding(dp(28), dp(24), dp(28), dp(24));
+            TextView title = Style.text(this,
+                    w.kind == KIND_LIST ? "These comments\ncontain spoilers" : "Spoilers ahead",
+                    w.kind == KIND_LIST ? 24 : 20, Style.PAPER, Style.display(this));
+            title.setGravity(Gravity.CENTER);
+            box.addView(title);
+            TextView sub = Style.text(this, "for " + w.film, 16, Style.STONE, Style.regular(this));
+            sub.setGravity(Gravity.CENTER);
+            sub.setPadding(0, dp(8), 0, dp(20));
+            box.addView(sub);
+            Button show = Style.secondary(this, "Show anyway", reveal);
+            box.addView(show, new LinearLayout.LayoutParams(dp(180), dp(46)));
+        } else {
+            // Short spaces (a caption, a feed tile): one line, tap anywhere to show.
+            box.setPadding(dp(20), dp(6), dp(20), dp(6));
+            TextView line = Style.text(this, "Spoiler hidden \u2014 " + w.film, 15, Style.PAPER, Style.medium(this));
+            line.setGravity(Gravity.CENTER);
+            box.addView(line);
+            TextView hint = Style.text(this, "Tap to show", 13, Style.STONE, Style.regular(this));
+            hint.setGravity(Gravity.CENTER);
+            box.addView(hint);
+            box.setOnClickListener(reveal);
+        }
+        return box;
     }
 
-    private void shiftRowCovers(int dy) {
-        for (Map.Entry<String, View> e : rowCovers.entrySet()) {
-            WindowManager.LayoutParams lp = rowParams.get(e.getKey());
-            if (lp == null) continue;
+    private void shiftMovingCovers(int dy) {
+        for (Map.Entry<String, View> e : covers.entrySet()) {
+            Integer kind = coverKinds.get(e.getKey());
+            WindowManager.LayoutParams lp = coverParams.get(e.getKey());
+            if (kind == null || kind != KIND_MOVING || lp == null) continue;
             lp.y += dy;
             safeUpdate(e.getValue(), lp);
         }
     }
 
-    private void removeRowCovers() {
-        for (View v : rowCovers.values()) safeRemove(v);
-        rowCovers.clear();
-        rowParams.clear();
+    private void removePanels() {
+        for (View v : covers.values()) safeRemove(v);
+        covers.clear();
+        coverParams.clear();
+        coverKinds.clear();
     }
 
-    // ---------- Bunker mode: full-screen cover ----------
+    // ---------- Bunker mode ----------
 
-    private void showBunkerCover(SpoilerMatcher.Verdict v, String key) {
-        if (bunkerCover != null && key.equals(bunkerKey)) return;
-        if (bunkerCover != null) {
-            // Already covered (e.g. after "Next video"): just update the message.
-            bunkerKey = key;
+    private void showBunker(SpoilerMatcher.Verdict v, String key) {
+        bunkerKey = key;
+        if (bunkerBackdrop != null) {
+            bunkerMessage.setText("This video looks like it\u2019s about " + v.film + ".");
             return;
         }
-        bunkerKey = key;
 
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER);
-        box.setBackgroundColor(DARK);
-        box.setPadding(dp(28), dp(28), dp(28), dp(28));
-        box.setClickable(true); // swallow taps so the video underneath can't be used
+        // Backdrop: hides the video, but swipes pass straight through to TikTok/YouTube.
+        View backdrop = new View(this);
+        backdrop.setBackgroundColor(Style.INK);
+        WindowManager.LayoutParams backLp = overlayParams(
+                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, false);
+        if (!addOverlay(backdrop, backLp)) return;
+        bunkerBackdrop = backdrop;
 
-        TextView title = new TextView(this);
-        title.setText("Bunker mode");
-        title.setTextColor(ORANGE);
-        title.setTextSize(22);
+        // Card: the only part that takes taps.
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.setPadding(dp(8), dp(8), dp(8), dp(8));
+
+        TextView title = Style.text(this, "Bunker mode", 36, Style.PAPER, Style.display(this));
         title.setGravity(Gravity.CENTER);
-        box.addView(title);
+        card.addView(title);
 
-        TextView body = new TextView(this);
-        body.setText("This looks like it's about " + v.film + ".");
-        body.setTextColor(Color.WHITE);
-        body.setTextSize(16);
-        body.setGravity(Gravity.CENTER);
-        body.setPadding(0, dp(12), 0, dp(24));
-        box.addView(body);
+        bunkerMessage = Style.text(this, "This video looks like it\u2019s about " + v.film + ".", 17, Style.STONE, Style.regular(this));
+        bunkerMessage.setGravity(Gravity.CENTER);
+        bunkerMessage.setPadding(0, dp(10), 0, dp(26));
+        card.addView(bunkerMessage);
 
-        box.addView(orangeButton("Next video", view -> nextVideo()));
-        box.addView(orangeButton("Go back", view -> performGlobalAction(GLOBAL_ACTION_BACK)));
-        box.addView(orangeButton("Show anyway", view -> {
+        int buttonW = cardWidth();
+        card.addView(Style.primary(this, "Next video", view -> nextVideo()), buttonParams(buttonW, 0));
+        card.addView(Style.secondary(this, "Go back", view -> performGlobalAction(GLOBAL_ACTION_BACK)), buttonParams(buttonW, 12));
+        Button show = Style.secondary(this, "Show anyway", view -> {
             bunkerRevealedKey = bunkerKey;
-            hideBunkerCover();
-        }));
+            hideBunker();
+        });
+        show.setBackground(null);
+        show.setTextColor(Style.STONE);
+        card.addView(show, buttonParams(buttonW, 8));
 
-        bunkerParams = overlayParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
-        if (addOverlay(box, bunkerParams)) {
-            bunkerCover = box;
-            mute(true);
-        } else {
-            bunkerKey = null;
-        }
+        TextView hint = Style.text(this, "You can also swipe up to skip, as usual.", 14, Style.MUTED, Style.regular(this));
+        hint.setGravity(Gravity.CENTER);
+        hint.setPadding(0, dp(14), 0, 0);
+        card.addView(hint);
+
+        WindowManager.LayoutParams cardLp = overlayParams(cardWidth() + dp(16),
+                WindowManager.LayoutParams.WRAP_CONTENT, true);
+        cardLp.gravity = Gravity.CENTER;
+        if (addOverlay(card, cardLp)) bunkerCard = card;
+        mute(true);
+    }
+
+    private LinearLayout.LayoutParams buttonParams(int width, int topMarginDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(width, dp(50));
+        lp.topMargin = dp(topMarginDp);
+        return lp;
+    }
+
+    /** Leaves a margin either side of the card, so swipes there reach the app. */
+    private int cardWidth() {
+        int screenW = getResources().getDisplayMetrics().widthPixels;
+        return Math.min(dp(280), screenW - dp(140));
     }
 
     /**
-     * Move to the next video while the cover stays up. First asks the feed itself to scroll
-     * (works in TikTok and YouTube Shorts without touching the screen). If the app refuses,
-     * briefly lets touches through the cover and swipes up.
+     * Swipe up beside the card, exactly as a finger would. The backdrop lets touches
+     * through, so the swipe reaches TikTok/YouTube while the video stays hidden.
+     * (Asking the app to "scroll forward" sometimes went sideways to the creator's profile.)
      */
     private void nextVideo() {
-        boolean scrolled = false;
-        AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root != null) {
-            collect(root);
-            if (biggestScroller != null) {
-                scrolled = biggestScroller.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
-            }
-        }
-        if (!scrolled && bunkerCover != null && bunkerParams != null) {
-            bunkerParams.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-            safeUpdate(bunkerCover, bunkerParams);
-            // Wait for the cover to stop catching touches before swiping.
-            handler.postDelayed(this::swipeUp, 150);
-        }
-        handler.postDelayed(() -> {
-            if (bunkerCover != null && bunkerParams != null) {
-                bunkerParams.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-                safeUpdate(bunkerCover, bunkerParams);
-            }
-            bunkerKey = null; // decide afresh for the new video
-            scan();
-        }, 900);
-    }
-
-    private void swipeUp() {
         DisplayMetrics dm = getResources().getDisplayMetrics();
+        float x = dp(44);
         Path path = new Path();
-        path.moveTo(dm.widthPixels / 2f, dm.heightPixels * 0.78f);
-        path.lineTo(dm.widthPixels / 2f, dm.heightPixels * 0.22f);
+        path.moveTo(x, dm.heightPixels * 0.72f);
+        path.lineTo(x, dm.heightPixels * 0.28f);
         GestureDescription gesture = new GestureDescription.Builder()
-                .addStroke(new GestureDescription.StrokeDescription(path, 0, 200))
+                .addStroke(new GestureDescription.StrokeDescription(path, 0, 180))
                 .build();
         dispatchGesture(gesture, null, null);
+        handler.postDelayed(this::scheduleScan, 350);
     }
 
-    private void hideBunkerCover() {
-        if (bunkerCover != null) safeRemove(bunkerCover);
-        bunkerCover = null;
-        bunkerParams = null;
+    private void hideBunker() {
+        if (bunkerCard != null) safeRemove(bunkerCard);
+        if (bunkerBackdrop != null) safeRemove(bunkerBackdrop);
+        bunkerCard = null;
+        bunkerBackdrop = null;
+        bunkerMessage = null;
         bunkerKey = null;
         mute(false);
     }
@@ -593,26 +586,9 @@ public class SpoilerShieldService extends AccessibilityService {
 
     // ---------- Housekeeping ----------
 
-    private Button orangeButton(String label, View.OnClickListener onClick) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setAllCaps(false);
-        b.setTextColor(Color.WHITE);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(ORANGE);
-        bg.setCornerRadius(dp(10));
-        b.setBackground(bg);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(220), dp(48));
-        lp.topMargin = dp(10);
-        b.setLayoutParams(lp);
-        b.setOnClickListener(onClick);
-        return b;
-    }
-
     private void removeAllCovers() {
-        removeRowCovers();
-        removeListCovers();
-        hideBunkerCover();
+        removePanels();
+        hideBunker();
     }
 
     private void safeRemove(View v) {
@@ -636,8 +612,8 @@ public class SpoilerShieldService extends AccessibilityService {
         return dm.widthPixels * dm.heightPixels;
     }
 
-    private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
+    private int dp(float value) {
+        return Style.dp(this, value);
     }
 
     @Override

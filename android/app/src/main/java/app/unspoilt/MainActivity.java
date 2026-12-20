@@ -5,7 +5,6 @@ import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
@@ -39,7 +38,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         prefs = new Prefs(this);
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(Color.rgb(250, 250, 249));
+        scroll.setBackgroundColor(Style.PAGE);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(20), dp(24), dp(20), dp(40));
@@ -56,16 +55,16 @@ public class MainActivity extends Activity {
     private void render() {
         root.removeAllViews();
 
-        TextView title = text("Unspoilt", 28, INK);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView title = text("Unspoilt", 44, INK);
+        title.setTypeface(Style.display(this));
         root.addView(title);
-        root.addView(text("Hides spoilers inside the TikTok and YouTube apps.", 15, MUTED));
+        root.addView(text("Keeps spoilers out of TikTok and YouTube until you\u2019ve seen the film.", 17, MUTED));
 
         // ----- Status -----
         LinearLayout status = card();
         boolean on = isServiceOn();
         TextView state = text(on ? "Protection is ON" : "Protection is OFF", 18, on ? Color.rgb(21, 128, 61) : ORANGE);
-        state.setTypeface(Typeface.DEFAULT_BOLD);
+        state.setTypeface(Style.semibold(this));
         status.addView(state);
         if (on) {
             status.addView(text("Open TikTok or YouTube. Anything mentioning your films gets covered. Tap a cover to see what's underneath.", 14, MUTED));
@@ -82,15 +81,16 @@ public class MainActivity extends Activity {
         LinearLayout switches = card();
         Switch enabled = new Switch(this);
         enabled.setText("Filtering on");
-        enabled.setTextSize(16);
+        enabled.setTextSize(17);
+        enabled.setTypeface(Style.medium(this));
         enabled.setChecked(prefs.enabled());
         enabled.setOnCheckedChangeListener((b, checked) -> prefs.setEnabled(checked));
         switches.addView(enabled);
 
         Switch bunker = new Switch(this);
         bunker.setText("Bunker mode");
-        bunker.setTextSize(16);
-        bunker.setTypeface(Typeface.DEFAULT_BOLD);
+        bunker.setTextSize(17);
+        bunker.setTypeface(Style.semibold(this));
         bunker.setChecked(prefs.bunker());
         bunker.setOnCheckedChangeListener((b, checked) -> prefs.setBunker(checked));
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -101,14 +101,14 @@ public class MainActivity extends Activity {
         root.addView(switches);
 
         // ----- Films -----
-        root.addView(heading("Films I haven't seen"));
+        root.addView(heading("Films you haven\u2019t seen"));
         final List<SpoilerMatcher.Film> films = prefs.films();
         for (int i = 0; i < films.size(); i++) {
             final int index = i;
             SpoilerMatcher.Film f = films.get(i);
             LinearLayout row = card();
             TextView name = text(f.title, 16, INK);
-            name.setTypeface(Typeface.DEFAULT_BOLD);
+            name.setTypeface(Style.semibold(this));
             row.addView(name);
             row.addView(text(f.keywords.size() + " words blocked" + (f.franchise.isEmpty() ? "" : " \u00B7 " + f.franchise.size() + " more in Bunker mode"), 13, MUTED));
             LinearLayout actions = new LinearLayout(this);
@@ -126,6 +126,7 @@ public class MainActivity extends Activity {
 
         final EditText newTitle = new EditText(this);
         newTitle.setHint("Add a film, e.g. Avengers: Secret Wars");
+        newTitle.setTypeface(Style.regular(this));
         newTitle.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         root.addView(newTitle);
         root.addView(button("Add film", v -> {
@@ -223,14 +224,16 @@ public class MainActivity extends Activity {
         t.setText(s);
         t.setTextSize(sp);
         t.setTextColor(color);
+        t.setTypeface(Style.regular(this));
+        t.setLineSpacing(0, 1.15f);
         t.setPadding(0, dp(4), 0, dp(4));
         return t;
     }
 
     private TextView heading(String s) {
-        TextView t = text(s.toUpperCase(), 13, MUTED);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setPadding(0, dp(22), 0, dp(6));
+        TextView t = text(s, 20, INK);
+        t.setTypeface(Style.semibold(this));
+        t.setPadding(0, dp(28), 0, dp(2));
         return t;
     }
 
@@ -254,9 +257,11 @@ public class MainActivity extends Activity {
         b.setText(label);
         b.setAllCaps(false);
         b.setTextColor(Color.WHITE);
+        b.setTextSize(16);
+        b.setTypeface(Style.medium(this));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(ORANGE);
-        bg.setCornerRadius(dp(10));
+        bg.setCornerRadius(dp(24));
         b.setBackground(bg);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
         lp.topMargin = dp(10);
@@ -270,6 +275,8 @@ public class MainActivity extends Activity {
         b.setText(label);
         b.setAllCaps(false);
         b.setTextColor(ORANGE);
+        b.setTextSize(15);
+        b.setTypeface(Style.medium(this));
         b.setBackgroundColor(Color.TRANSPARENT);
         b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         b.setOnClickListener(onClick);
