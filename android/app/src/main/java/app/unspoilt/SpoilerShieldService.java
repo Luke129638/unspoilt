@@ -73,20 +73,26 @@ public class SpoilerShieldService extends AccessibilityService {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean scanQueued = false;
+    private long lastScanAt = 0;
     private final Runnable scanTask = () -> {
         scanQueued = false;
+        lastScanAt = System.currentTimeMillis();
         scan();
     };
 
     // Panels over comments, captions and tiles.
     private static final int KIND_LIST = 0;
     private static final int KIND_MOVING = 1;
+    private static final int KIND_CHECKING = 2;
     private final Map<String, View> covers = new HashMap<>();
     private final Map<String, WindowManager.LayoutParams> coverParams = new HashMap<>();
     private final Map<String, Integer> coverKinds = new HashMap<>();
     private final Set<String> revealed = new HashSet<>();
     private final Map<String, String> flaggedLists = new HashMap<>(); // comments list key -> film
     private final Set<String> maybeLists = new HashSet<>();            // flagged by Bunker mode, not by a match
+    private final Map<String, Long> checkingLists = new HashMap<>();   // just opened, comments not checked yet
+    private static final long CHECKING_MAX_MS = 2000;
+    private static final int LOADED_COMMENTS = 3;
 
     private WindowManager windowManager;
     private Prefs prefs;
@@ -126,6 +132,7 @@ public class SpoilerShieldService extends AccessibilityService {
         revealed.clear();
         flaggedLists.clear();
         maybeLists.clear();
+        checkingLists.clear();
         removeAllCovers();
         scheduleScan();
     };
@@ -173,10 +180,13 @@ public class SpoilerShieldService extends AccessibilityService {
         scheduleScan();
     }
 
+    /** Scan straight away if the last scan was long enough ago; otherwise as soon as it's allowed. */
     private void scheduleScan() {
         if (scanQueued) return;
         scanQueued = true;
-        handler.postDelayed(scanTask, SCAN_INTERVAL_MS);
+        long wait = SCAN_INTERVAL_MS - (System.currentTimeMillis() - lastScanAt);
+        if (wait <= 0) handler.post(scanTask);
+        else handler.postDelayed(scanTask, wait);
     }
 
     // ---------- Reading the screen ----------
@@ -438,12 +448,18 @@ public class SpoilerShieldService extends AccessibilityService {
         // Comments.
         //  - Normal mode: cover only when a comment on screen actually mentions a film (we KNOW).
         //  - Bunker mode: cover every comments section (it MAY contain spoilers).
+        //  - Instantly: a sheet that has just opened is covered straight away ("Checking comments")
+        //    until its comments have loaded and been checked.
         maybeLists.retainAll(lists.keySet());
+        checkingLists.keySet().retainAll(lists.keySet());
+        long now = System.currentTimeMillis();
         for (ListInfo l : commentLists) {
             if (flaggedLists.containsKey(l.key) && !maybeLists.contains(l.key)) continue; // already known
             String known = null;
+            int loaded = 0;
             for (Item item : items) {
                 if (item.list != l) continue;
+                loaded++;
                 SpoilerMatcher.Verdict v = bunker ? broad(item.text) : normal(item.text);
                 if (v != null) {
                     known = v.film;
@@ -453,9 +469,23 @@ public class SpoilerShieldService extends AccessibilityService {
             if (known != null) {
                 flaggedLists.put(l.key, known);
                 maybeLists.remove(l.key);
+                checkingLists.remove(l.key);
             } else if (bunker && !flaggedLists.containsKey(l.key)) {
                 flaggedLists.put(l.key, videoFilm != null ? videoFilm : "");
                 maybeLists.add(l.key);
+                checkingLists.remove(l.key);
+            } else if (!bunker) {
+                // Keep "checking" until the comments have loaded (or 2 seconds pass), then decide.
+                Long since = checkingLists.get(l.key);
+                if (since == null) {
+                    since = now;
+                    checkingLists.put(l.key, since);
+                }
+                if (loaded >= LOADED_COMMENTS || now - since > CHECKING_MAX_MS) {
+                    checkingLists.put(l.key, 0L); // checked: no spoilers, no cover
+                } else {
+                    handler.postDelayed(this::scheduleScan, 150); // look again as comments arrive
+                }
             }
         }
 
@@ -494,6 +524,13 @@ public class SpoilerShieldService extends AccessibilityService {
             Rect sheet = new Rect(0, commentsSheetTop(list, screenH), screenW, screenH);
             wanted.put(key, new Wanted(sheet, KIND_LIST, e.getValue(), maybe));
         }
+        for (Map.Entry<String, Long> e : checkingLists.entrySet()) {
+            if (e.getValue() == 0L || flaggedLists.containsKey(e.getKey())) continue;
+            ListInfo list = lists.get(e.getKey());
+            if (list == null) continue;
+            Rect sheet = new Rect(0, commentsSheetTop(list, screenH), screenW, screenH);
+            wanted.put("l:checking:" + e.getKey(), new Wanted(sheet, KIND_CHECKING, ""));
+        }
 
         // Covers inside a covered comments section are redundant.
         Iterator<Map.Entry<String, Wanted>> it = wanted.entrySet().iterator();
@@ -501,7 +538,7 @@ public class SpoilerShieldService extends AccessibilityService {
             Wanted w = it.next().getValue();
             if (w.kind != KIND_MOVING) continue;
             for (Wanted other : wanted.values()) {
-                if (other.kind == KIND_LIST && other.rect.contains(w.rect)) {
+                if (other.kind != KIND_MOVING && other.rect.contains(w.rect)) {
                     it.remove();
                     break;
                 }
@@ -601,7 +638,7 @@ public class SpoilerShieldService extends AccessibilityService {
         box.setGravity(Gravity.CENTER);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Style.INK); // fully opaque: nothing underneath shows through
-        bg.setCornerRadius(w.kind == KIND_LIST ? dp(18) : dp(4));
+        bg.setCornerRadius(w.kind == KIND_MOVING ? dp(4) : dp(18));
         box.setBackground(bg);
         box.setClickable(true); // nothing underneath can be tapped by accident
         View.OnClickListener reveal = v -> {
@@ -612,6 +649,14 @@ public class SpoilerShieldService extends AccessibilityService {
             if (cover != null) safeRemove(cover);
         };
 
+        if (w.kind == KIND_CHECKING) {
+            // Opaque from the first frame; becomes the real cover, or disappears, once checked.
+            TextView t = Style.text(this, "Checking comments for spoilers\u2026", 16, Style.STONE, Style.regular(this));
+            t.setGravity(Gravity.CENTER);
+            box.addView(t);
+            box.setOnClickListener(null);
+            return box;
+        }
         boolean roomy = w.rect.height() >= dp(150);
         if (w.kind == KIND_LIST || roomy) {
             box.setPadding(dp(28), dp(24), dp(28), dp(24));
