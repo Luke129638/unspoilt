@@ -40,8 +40,11 @@ import java.util.regex.Pattern;
  * is stored or sent anywhere.
  *
  * Covers are always large panels, never small boxes:
- *  - Comments: the whole comments section ("These comments contain spoilers").
- *  - Captions: the whole caption block, edge to edge.
+ *  - Comments: the whole comments sheet, from its top edge to the bottom of the screen,
+ *    whenever the video is about a film on the list or any comment mentions one.
+ *    In Bunker mode every comments sheet is covered.
+ *  - Captions: from the top of the caption down past the search bar, stopping above the
+ *    app's bottom menu and leaving the like/comment/share buttons usable.
  *  - Feeds and search results: the whole video tile.
  *  - Bunker mode: the whole screen, muted. Swipes pass through it, so you can scroll on.
  */
@@ -61,7 +64,13 @@ public class SpoilerShieldService extends AccessibilityService {
     /** Scan at most this often. A throttle, not a debounce: TikTok changes the screen
      *  constantly while a video plays, and a debounce would keep postponing the scan. */
     private static final long SCAN_INTERVAL_MS = 60;
-    private static final int MAX_NODES = 2500;
+    private static final int MAX_NODES = 4000;
+    /** Words on the app's bottom menu (TikTok and YouTube). */
+    private static final Set<String> NAV_WORDS = new HashSet<>(Arrays.asList(
+            "home", "friends", "inbox", "profile", "shop", "discover", "shorts", "subscriptions", "you", "create"));
+    /** Buttons in the column on the right of a full-screen video. */
+    private static final Pattern ACTION_BUTTON = Pattern.compile(
+            "(?i).*\\b(like|likes|comment|comments|share|favou?rite|save|remix|dislike)\\b.*");
     private static final int MAX_COVERS = 12;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -99,6 +108,10 @@ public class SpoilerShieldService extends AccessibilityService {
     private SpoilerMatcher.Verdict armed;
     private long holdCoverUntil = 0;
     private static final long HOLD_AFTER_SWIPE_MS = 300;
+
+    // The film the current video is about (from its caption/title), remembered while
+    // the comments sheet hides the caption.
+    private String videoFilm;
 
     private final SharedPreferences.OnSharedPreferenceChangeListener prefsListener = (sp, key) -> {
         loadPrefs();
@@ -365,32 +378,65 @@ public class SpoilerShieldService extends AccessibilityService {
 
         flaggedLists.keySet().retainAll(lists.keySet()); // forget comment sections that closed
         int screenW = getResources().getDisplayMetrics().widthPixels;
+        int screenH = getResources().getDisplayMetrics().heightPixels;
         int halfScreen = screenArea() / 2;
+
+        // Which lists on screen are comments sections?
+        List<ListInfo> commentLists = new ArrayList<>();
+        for (ListInfo l : lists.values()) if (isCommentsList(l)) commentLists.add(l);
+
+        // What is the video itself about? (caption, title, hashtags: text outside the comments)
+        String filmNow = null;
+        for (Item item : items) {
+            if (item.list != null && commentLists.contains(item.list)) continue;
+            SpoilerMatcher.Verdict v = bunker ? SpoilerMatcher.checkBroad(item.text, films) : SpoilerMatcher.check(item.text, films);
+            if (v != null) {
+                filmNow = v.film;
+                break;
+            }
+        }
+        // While the comments sheet is open the caption may be hidden, so keep the last answer.
+        if (commentLists.isEmpty() || filmNow != null) videoFilm = filmNow;
+
+        // Comments: cover if the video is about a film, any comment mentions one, or Bunker mode is on.
+        for (ListInfo l : commentLists) {
+            if (flaggedLists.containsKey(l.key)) continue;
+            String film = videoFilm;
+            if (film == null) {
+                for (Item item : items) {
+                    if (item.list != l) continue;
+                    SpoilerMatcher.Verdict v = bunker ? SpoilerMatcher.checkBroad(item.text, films) : SpoilerMatcher.check(item.text, films);
+                    if (v != null) {
+                        film = v.film;
+                        break;
+                    }
+                }
+            }
+            if (film == null && bunker) film = "the films on your list";
+            if (film != null) flaggedLists.put(l.key, film);
+        }
+
+        int navTop = navigationTop(screenH);
+        int actionsLeft = actionColumnLeft(screenW);
 
         Map<String, Wanted> wanted = new LinkedHashMap<>();
         for (Item item : items) {
+            if (item.list != null && commentLists.contains(item.list)) continue; // covered as a whole sheet
             SpoilerMatcher.Verdict v = bunker
                     ? SpoilerMatcher.checkBroad(item.text, films)
                     : SpoilerMatcher.check(item.text, films);
             if (v == null) continue;
 
-            // 1. Inside a comments section: cover the whole section.
-            if (item.list != null && isCommentsList(item.list)) {
-                if (!flaggedLists.containsKey(item.list.key)) flaggedLists.put(item.list.key, v.film);
-                continue;
-            }
-            // 2. A video tile in a feed or search results: cover the whole tile.
             Rect area;
             if (item.row != null && item.row.width() * item.row.height() <= halfScreen) {
+                // A video tile in a feed or search results: cover the whole tile.
                 area = new Rect(item.row);
                 if (item.list != null) area.intersect(item.list.bounds);
             } else {
-                // 3. A caption on a full-screen video: cover the caption block, edge to edge.
-                area = new Rect(item.block != null ? item.block : item.bounds);
-                area.left = 0;
-                area.right = screenW;
-                area.top -= dp(8);
-                area.bottom += dp(8);
+                // A caption on a full-screen video: from the caption's top, down past the
+                // search bar to the bottom menu, clear of the like/comment/share buttons.
+                Rect b = item.block != null ? item.block : item.bounds;
+                area = new Rect(0, b.top - dp(14), actionsLeft, navTop);
             }
             if (area.width() <= 0 || area.height() <= 0) continue;
             String key = "m:" + area.flattenToString();
@@ -401,7 +447,10 @@ public class SpoilerShieldService extends AccessibilityService {
         for (Map.Entry<String, String> e : flaggedLists.entrySet()) {
             String key = "l:" + e.getKey();
             ListInfo list = lists.get(e.getKey());
-            if (list != null && !revealed.contains(key)) wanted.put(key, new Wanted(list.bounds, KIND_LIST, e.getValue()));
+            if (list == null || revealed.contains(key)) continue;
+            // The whole sheet: from just above its "Comments" header to the bottom of the screen.
+            Rect sheet = new Rect(0, commentsSheetTop(list, screenH), screenW, screenH);
+            wanted.put(key, new Wanted(sheet, KIND_LIST, e.getValue()));
         }
 
         // Covers inside a covered comments section are redundant.
@@ -417,6 +466,38 @@ public class SpoilerShieldService extends AccessibilityService {
             }
         }
         updatePanels(wanted);
+    }
+
+    /** Top of the comments sheet: just above its header, or above the list if no header is found. */
+    private int commentsSheetTop(ListInfo list, int screenH) {
+        int top = list.bounds.top - dp(64);
+        for (Item it : items) {
+            if (it.text.length() > 40 || !COMMENTS_HEADER.matcher(it.text).matches()) continue;
+            if (it.bounds.bottom >= list.bounds.top - dp(170) && it.bounds.top <= list.bounds.top + dp(60)) {
+                top = Math.min(top, it.bounds.top - dp(16));
+            }
+        }
+        return Math.max(top, screenH * 12 / 100);
+    }
+
+    /** Top of the app's bottom menu (Home, Friends, Inbox...), or a safe guess. */
+    private int navigationTop(int screenH) {
+        int top = screenH;
+        for (Item it : items) {
+            if (it.bounds.top < screenH * 80 / 100) continue;
+            if (NAV_WORDS.contains(it.text.trim().toLowerCase(Locale.ROOT))) top = Math.min(top, it.bounds.top - dp(10));
+        }
+        return top < screenH ? top : screenH - dp(64);
+    }
+
+    /** Left edge of the like/comment/share column on a full-screen video, so covers stop short of it. */
+    private int actionColumnLeft(int screenW) {
+        int left = screenW;
+        for (Item it : items) {
+            if (it.bounds.left < screenW * 70 / 100) continue;
+            if (ACTION_BUTTON.matcher(it.text).matches()) left = Math.min(left, it.bounds.left - dp(6));
+        }
+        return left;
     }
 
     // ---------- Panels ----------
@@ -497,7 +578,7 @@ public class SpoilerShieldService extends AccessibilityService {
                     w.kind == KIND_LIST ? 24 : 20, Style.PAPER, Style.display(this));
             title.setGravity(Gravity.CENTER);
             box.addView(title);
-            TextView sub = Style.text(this, "for " + w.film, 16, Style.STONE, Style.regular(this));
+            TextView sub = Style.text(this, "about " + w.film, 16, Style.STONE, Style.regular(this));
             sub.setGravity(Gravity.CENTER);
             sub.setPadding(0, dp(8), 0, dp(20));
             box.addView(sub);
