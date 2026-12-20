@@ -94,6 +94,12 @@ public class SpoilerShieldService extends AccessibilityService {
     private String bunkerKey;
     private boolean weMuted = false;
 
+    // Bunker mode looks ahead: TikTok and YouTube load the next video before you swipe to it.
+    // If an off-screen video matches, the cover goes up the moment a swipe starts.
+    private SpoilerMatcher.Verdict armed;
+    private long holdCoverUntil = 0;
+    private static final long HOLD_AFTER_SWIPE_MS = 300;
+
     private final SharedPreferences.OnSharedPreferenceChangeListener prefsListener = (sp, key) -> {
         loadPrefs();
         revealed.clear();
@@ -128,12 +134,40 @@ public class SpoilerShieldService extends AccessibilityService {
             return;
         }
 
-        // Move caption/tile covers with the content while scrolling, so nothing peeks out.
-        if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_SCROLLED && Build.VERSION.SDK_INT >= 28) {
-            int dy = event.getScrollDeltaY();
-            if (dy != 0) shiftMovingCovers(-dy);
+        if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
+            boolean feedSwipe = isFeedScroll(event);
+            if (bunker && feedSwipe) {
+                if (armed != null && bunkerBackdrop == null) {
+                    // A spoiler video is coming into view: cover first, check afterwards.
+                    showBunker(armed, "upcoming|" + armed.film);
+                }
+                // While the feed is moving (and just after), a cover that's up stays up.
+                if (bunkerBackdrop != null) holdCoverUntil = System.currentTimeMillis() + HOLD_AFTER_SWIPE_MS;
+                scanNow();
+                return;
+            }
+            // Move caption/tile covers with the content while scrolling, so nothing peeks out.
+            if (Build.VERSION.SDK_INT >= 28) {
+                int dy = event.getScrollDeltaY();
+                if (dy != 0) shiftMovingCovers(-dy);
+            }
         }
         scheduleScan();
+    }
+
+    /** A swipe of the main feed (a list filling most of the screen), not a comments scroll. */
+    private boolean isFeedScroll(AccessibilityEvent event) {
+        AccessibilityNodeInfo src = event.getSource();
+        if (src == null) return true;
+        Rect r = new Rect();
+        src.getBoundsInScreen(r);
+        return r.width() * r.height() >= screenArea() * 6 / 10;
+    }
+
+    private void scanNow() {
+        handler.removeCallbacks(scanTask);
+        scanQueued = false;
+        scan();
     }
 
     private void scheduleScan() {
@@ -178,33 +212,48 @@ public class SpoilerShieldService extends AccessibilityService {
         final ListInfo list;
         final Rect row;
         final Rect block;
+        final boolean offscreen;
 
-        Frame(AccessibilityNodeInfo node, ListInfo list, Rect row, Rect block) {
+        Frame(AccessibilityNodeInfo node, ListInfo list, Rect row, Rect block, boolean offscreen) {
             this.node = node;
             this.list = list;
             this.row = row;
             this.block = block;
+            this.offscreen = offscreen;
         }
     }
 
     private final List<Item> items = new ArrayList<>();
+    private final List<String> offscreenTexts = new ArrayList<>();
     private final Map<String, ListInfo> lists = new HashMap<>();
     private final Set<String> listsWithReplies = new HashSet<>();
 
     private void collect(AccessibilityNodeInfo root) {
         items.clear();
+        offscreenTexts.clear();
         lists.clear();
         listsWithReplies.clear();
         int blockLimit = screenArea() * 35 / 100;
 
         ArrayDeque<Frame> stack = new ArrayDeque<>();
-        stack.push(new Frame(root, null, null, null));
+        stack.push(new Frame(root, null, null, null, false));
         int visited = 0;
         while (!stack.isEmpty() && visited < MAX_NODES) {
             Frame f = stack.pop();
             AccessibilityNodeInfo node = f.node;
             visited++;
-            if (!node.isVisibleToUser()) continue;
+            if (f.offscreen || !node.isVisibleToUser()) {
+                // Not on screen (e.g. the next video, already loaded). Only Bunker mode's look-ahead needs it.
+                if (!bunker) continue;
+                CharSequence t = node.getText();
+                if (t == null || t.length() < 4) t = node.getContentDescription();
+                if (t != null && t.length() >= 4) offscreenTexts.add(t.toString());
+                for (int i = node.getChildCount() - 1; i >= 0; i--) {
+                    AccessibilityNodeInfo child = node.getChild(i);
+                    if (child != null) stack.push(new Frame(child, null, null, null, true));
+                }
+                continue;
+            }
 
             Rect r = new Rect();
             node.getBoundsInScreen(r);
@@ -240,7 +289,7 @@ public class SpoilerShieldService extends AccessibilityService {
                     child.getBoundsInScreen(childRow);
                     childBlock = null; // blocks are worked out inside each row
                 }
-                stack.push(new Frame(child, childList, childRow, childBlock));
+                stack.push(new Frame(child, childList, childRow, childBlock, false));
             }
         }
     }
@@ -289,6 +338,11 @@ public class SpoilerShieldService extends AccessibilityService {
 
         // Bunker mode: anything on screen about the film or franchise covers the whole screen.
         if (bunker) {
+            armed = null;
+            for (String t : offscreenTexts) {
+                armed = SpoilerMatcher.checkBroad(t, films);
+                if (armed != null) break;
+            }
             for (Item item : items) {
                 SpoilerMatcher.Verdict v = SpoilerMatcher.checkBroad(item.text, films);
                 if (v == null) continue;
@@ -298,6 +352,14 @@ public class SpoilerShieldService extends AccessibilityService {
                 removePanels();
                 return;
             }
+            // Mid-swipe towards a spoiler video: keep the cover up until the swipe settles.
+            long wait = holdCoverUntil - System.currentTimeMillis();
+            if (bunkerBackdrop != null && wait > 0) {
+                handler.postDelayed(this::scheduleScan, wait);
+                return;
+            }
+        } else {
+            armed = null;
         }
         hideBunker();
 
