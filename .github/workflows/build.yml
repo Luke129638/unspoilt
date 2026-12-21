@@ -3,6 +3,12 @@ name: Build Unspoilt
 # Runs on every push, or by hand from the Actions tab ("Run workflow").
 on:
   push:
+    # Website, film lists and agent scripts don't change the apps, so they don't need a new build.
+    paths-ignore:
+      - "docs/**"
+      - "agents/**"
+      - "store/**"
+      - "README.md"
   workflow_dispatch:
 
 permissions:

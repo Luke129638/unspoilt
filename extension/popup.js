@@ -29,8 +29,8 @@ function renderWatchlist() {
     text.textContent = film.title;
     const counts = document.createElement("div");
     counts.className = "kw";
-    const k = (film.keywords || []).length;
-    const f = (film.franchise || []).length;
+    const c = self.unspoiltWordCount(film);
+    const k = c.normal, f = c.bunker;
     counts.textContent = k + " word" + (k === 1 ? "" : "s") + " blocked" + (f ? " · " + f + " more in Bunker mode" : "");
     text.append(counts);
 
@@ -66,6 +66,13 @@ function renderWatchlist() {
       list[i] = { ...film, keywords: splitWords(kwBox.value), franchise: splitWords(frBox.value) };
       save({ watchlist: list }).then(renderWatchlist);
     });
+    if (film.auto && film.auto.keywords) {
+      const note = document.createElement("p");
+      note.className = "muted";
+      note.textContent = "Plus " + (film.auto.keywords.length + (film.auto.franchise || []).length) +
+        " words from Unspoilt's list for this film. They're hidden here so the list itself can't spoil anything, and they update by themselves.";
+      editor.append(note);
+    }
     editor.append(kwLabel, frLabel, saveBtn);
     edit.addEventListener("click", () => {
       editor.hidden = !editor.hidden;
@@ -128,9 +135,18 @@ async function renderStats() {
 
 async function addFilm(title, typedWords) {
   const status = $("add-status");
-  let film = self.unspoiltMergeWords({ title, keywords: typedWords, franchise: [] }, self.unspoiltPresetWords(title));
+  status.hidden = false;
+  status.textContent = "Finding words for " + title + "…";
+  $("add-btn").disabled = true;
+  let film = await self.unspoiltNewFilm(title, typedWords);
+  $("add-btn").disabled = false;
+  status.textContent = "";
+  status.hidden = true;
 
-  if (settings.apiKey) {
+  if (film.auto) {
+    status.hidden = false;
+    status.textContent = "Found " + film.title + ": " + self.unspoiltWordCount(film).normal + " words added.";
+  } else if (settings.apiKey) {
     status.hidden = false;
     status.textContent = "Finding related names and words…";
     $("add-btn").disabled = true;
@@ -145,7 +161,7 @@ async function addFilm(title, typedWords) {
     if (!status.textContent) status.hidden = true;
   } else if (!film.keywords.length) {
     status.hidden = false;
-    status.textContent = "Tip: add an API key to fill in characters and cast automatically, or click Edit to add them yourself.";
+    status.textContent = title + " isn't in Unspoilt's list yet, so only its title is blocked for now. Click Edit to add names yourself.";
   }
 
   await save({ watchlist: [...settings.watchlist, film] });
@@ -162,6 +178,7 @@ async function init() {
   $("hideWhileChecking").checked = settings.hideWhileChecking;
   $("model").value = settings.model;
   renderWatchlist();
+  self.unspoiltRefreshCatalog(settings.watchlist).then((list) => { if (list) save({ watchlist: list }).then(renderWatchlist); });
   renderMode();
   renderBunker();
   renderError(stored.lastError);

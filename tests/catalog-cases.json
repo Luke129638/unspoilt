@@ -1,0 +1,23 @@
+[
+ ["dune 3", "dune-part-three"],
+ ["Dune: Part Three", "dune-part-three"],
+ ["dune part 3", "dune-part-three"],
+ ["DUNE III", "dune-part-three"],
+ ["dune messiah", "dune-part-three"],
+ ["dune", "dune-part-three"],
+ ["avengers doomsday", "avengers-doomsday"],
+ ["doomsday", "avengers-doomsday"],
+ ["Avengers 5", "avengers-doomsday"],
+ ["secret wars", "avengers-secret-wars"],
+ ["avengers 6", "avengers-secret-wars"],
+ ["harry potter", "harry-potter-hbo"],
+ ["harry pot", "harry-potter-hbo"],
+ ["the philosopher's stone", "harry-potter-hbo"],
+ ["godzilla x kong", "godzilla-x-kong-supernova"],
+ ["Godzilla x Kong: Supernova", "godzilla-x-kong-supernova"],
+ ["jumanji 3", "jumanji-open-world"],
+ ["jumanji", "jumanji-open-world"],
+ ["3", null],
+ ["the", null],
+ ["barbie", null]
+]

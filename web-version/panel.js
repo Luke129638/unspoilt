@@ -45,7 +45,7 @@
     s.watchlist.forEach((film, i) => {
       const item = el("div", "unspoilt-film");
       const top = el("div", "unspoilt-film-top");
-      top.append(el("span", "", film.title + " (" + (film.keywords || []).length + " words)"));
+      top.append(el("span", "", film.title + " (" + self.unspoiltWordCount(film).normal + " words)"));
       const edit = el("button", "unspoilt-link", "Edit");
       const del = el("button", "unspoilt-link", "Remove");
       edit.type = del.type = "button";
@@ -78,8 +78,9 @@
     add.addEventListener("click", () => {
       const t = title.value.trim();
       if (!t) return;
-      const film = self.unspoiltMergeWords({ title: t, keywords: [], franchise: [] }, self.unspoiltPresetWords(t));
-      api.storage.local.set({ watchlist: [...s.watchlist, film] }).then(render);
+      add.disabled = true;
+      add.textContent = "Finding words…";
+      self.unspoiltNewFilm(t, []).then((film) => api.storage.local.set({ watchlist: [...s.watchlist, film] })).then(render);
     });
     panel.append(title, add);
     panel.append(el("div", "unspoilt-hint", "Settings are saved on this site in this browser. Run Unspoilt again after opening a new tab."));

@@ -49,6 +49,19 @@ try:
 except Exception as e:
     add("User reports", "warn", f"Couldn't read GitHub issues: {e}")
 
+try:
+    import os
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    idx = json.load(open(os.path.join(root, "docs", "films", "index.json")))
+    missing = [f["id"] for f in idx["films"] if not os.path.exists(os.path.join(root, "docs", "films", f["id"] + ".txt"))]
+    if missing:
+        add("Film word lists", "fail", "Missing files for: " + ", ".join(missing))
+    else:
+        total = sum(f.get("count", 0) for f in idx["films"])
+        add("Film word lists", "ok", f"{len(idx['films'])} films, {total:,} words in total, last updated {idx['updated'][:10]}.")
+except Exception as e:
+    add("Film word lists", "fail", f"Couldn't read docs/films/index.json: {e}")
+
 order = {"ok": 0, "warn": 1, "fail": 2}
 status = max((c["status"] for c in checks), key=lambda s: order[s])
 print(json.dumps({"at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),

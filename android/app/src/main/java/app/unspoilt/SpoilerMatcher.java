@@ -17,23 +17,62 @@ public final class SpoilerMatcher {
 
     public static final class Film {
         public final String title;
+        /** Words the person typed (and built-in presets). */
         public final List<String> keywords;
         public final List<String> franchise;
+        /** Unspoilt's catalog list for this film (getunspoilt.com/films), or empty. */
+        public final String catalogId;
+        public final List<String> autoKeywords;
+        public final List<String> autoFranchise;
+        public final long autoChecked;
         // Worked out once, so checking text is fast: [original, normalised, squashed]
         final String[][] normalTerms;
         final String[][] broadTerms;
 
         public Film(String title, List<String> keywords, List<String> franchise) {
+            this(title, keywords, franchise, "", new ArrayList<>(), new ArrayList<>(), 0);
+        }
+
+        public Film(String title, List<String> keywords, List<String> franchise,
+                    String catalogId, List<String> autoKeywords, List<String> autoFranchise, long autoChecked) {
             this.title = title;
             this.keywords = keywords;
             this.franchise = franchise;
+            this.catalogId = catalogId == null ? "" : catalogId;
+            this.autoKeywords = autoKeywords;
+            this.autoFranchise = autoFranchise;
+            this.autoChecked = autoChecked;
             List<String> normal = new ArrayList<>();
             normal.add(title);
             normal.addAll(keywords);
+            normal.addAll(autoKeywords);
             List<String> all = new ArrayList<>(normal);
             all.addAll(franchise);
-            this.normalTerms = prepare(normal);
-            this.broadTerms = prepare(all);
+            all.addAll(autoFranchise);
+            this.normalTerms = prepare(unique(normal));
+            this.broadTerms = prepare(unique(all));
+        }
+
+        /** The same film with the person's own words replaced. */
+        public Film withOwnWords(List<String> kw, List<String> fr) {
+            return new Film(title, kw, fr, catalogId, autoKeywords, autoFranchise, autoChecked);
+        }
+
+        /** The same film with a fresh catalog list. */
+        public Film withCatalog(FilmCatalog.Words w, long now) {
+            return new Film(title, keywords, franchise, w.id, w.keywords, w.franchise, now);
+        }
+
+        public int normalCount() {
+            List<String> l = new ArrayList<>(keywords);
+            l.addAll(autoKeywords);
+            return unique(l).size();
+        }
+
+        public int bunkerCount() {
+            List<String> l = new ArrayList<>(franchise);
+            l.addAll(autoFranchise);
+            return unique(l).size();
         }
 
         private static String[][] prepare(List<String> terms) {
@@ -170,6 +209,7 @@ public final class SpoilerMatcher {
 
     // ---------- Saving the watchlist as text ----------
     // One film per line: title <TAB> keyword|keyword <TAB> franchise|franchise
+    //   [<TAB> catalogId <TAB> auto|keywords <TAB> auto|franchise <TAB> checkedMillis]
 
     private static String clean(String s) {
         return s.replace("\t", " ").replace("\n", " ").replace("|", " ").trim();
@@ -180,7 +220,12 @@ public final class SpoilerMatcher {
         for (Film f : films) {
             sb.append(clean(f.title)).append('\t');
             sb.append(join(f.keywords)).append('\t');
-            sb.append(join(f.franchise)).append('\n');
+            sb.append(join(f.franchise));
+            if (!f.catalogId.isEmpty()) {
+                sb.append('\t').append(clean(f.catalogId)).append('\t').append(join(f.autoKeywords))
+                        .append('\t').append(join(f.autoFranchise)).append('\t').append(f.autoChecked);
+            }
+            sb.append('\n');
         }
         return sb.toString();
     }
@@ -193,9 +238,15 @@ public final class SpoilerMatcher {
             String[] parts = line.split("\t", -1);
             String title = parts[0].trim();
             if (title.isEmpty()) continue;
-            films.add(new Film(title,
-                    parts.length > 1 ? split(parts[1], "\\|") : new ArrayList<>(),
-                    parts.length > 2 ? split(parts[2], "\\|") : new ArrayList<>()));
+            List<String> kw = parts.length > 1 ? split(parts[1], "\\|") : new ArrayList<>();
+            List<String> fr = parts.length > 2 ? split(parts[2], "\\|") : new ArrayList<>();
+            if (parts.length > 6 && !parts[3].trim().isEmpty()) {
+                long checked = 0;
+                try { checked = Long.parseLong(parts[6].trim()); } catch (NumberFormatException ignored) { }
+                films.add(new Film(title, kw, fr, parts[3].trim(), split(parts[4], "\\|"), split(parts[5], "\\|"), checked));
+            } else {
+                films.add(new Film(title, kw, fr));
+            }
         }
         return films;
     }
@@ -226,7 +277,7 @@ public final class SpoilerMatcher {
 
     static List<String> unique(List<String> words) {
         List<String> out = new ArrayList<>();
-        List<String> seen = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
         for (String w : words) {
             String k = w.trim().toLowerCase(Locale.ROOT);
             if (k.isEmpty() || seen.contains(k)) continue;

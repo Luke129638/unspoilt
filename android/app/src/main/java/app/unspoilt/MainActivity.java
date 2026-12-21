@@ -82,6 +82,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         render(); // the user may be back from Settings with the service switched on
+        refreshCatalog();
     }
 
     /** Blue-black, with a wide blue glow rising from the bottom of the screen. */
@@ -177,7 +178,7 @@ public class MainActivity extends Activity {
             TextView title = Style.text(this, f.title, 19, Style.PAPER, Style.semibold(this));
             title.setLetterSpacing(-0.01f);
             row.addView(title);
-            TextView count = Style.text(this, f.keywords.size() + " words blocked" + (f.franchise.isEmpty() ? "" : ", plus " + f.franchise.size() + " in Bunker mode"), 15, Style.STONE, Style.regular(this));
+            TextView count = Style.text(this, f.normalCount() + " words blocked" + (f.bunkerCount() == 0 ? "" : ", plus " + f.bunkerCount() + " in Bunker mode"), 15, Style.STONE, Style.regular(this));
             count.setPadding(0, dp(4), 0, 0);
             row.addView(count);
             LinearLayout actions = new LinearLayout(this);
@@ -198,23 +199,32 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams fieldLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56));
         fieldLp.topMargin = dp(18);
         root.addView(newTitle, fieldLp);
-        root.addView(Style.primary(this, "Add film", v -> {
-            String t = newTitle.getText().toString().trim();
+        final TextView addStatus = Style.text(this, "", 14, Style.STONE, Style.regular(this));
+        addStatus.setPadding(dp(4), dp(10), dp(4), 0);
+        addStatus.setVisibility(View.GONE);
+        final Button addBtn = Style.primary(this, "Add film", null);
+        addBtn.setOnClickListener(v -> {
+            final String t = newTitle.getText().toString().trim();
             if (t.isEmpty()) return;
-            List<SpoilerMatcher.Film> copy = new ArrayList<>(films);
-            SpoilerMatcher.Film added = SpoilerMatcher.withPresets(t, new ArrayList<>());
-            copy.add(added);
-            prefs.setFilms(copy);
-            render();
-            if (added.keywords.isEmpty()) {
-                dialog().setTitle("Add character names?")
-                        .setMessage("Unspoilt will block \u201C" + t + "\u201D. For better protection, add character and actor names with Edit words.")
-                        .setPositiveButton("OK", null)
-                        .show();
-            }
-        }), pillLp(12));
+            addBtn.setEnabled(false);
+            addStatus.setText("Finding words for \u201C" + t + "\u201D\u2026");
+            addStatus.setVisibility(View.VISIBLE);
+            new Thread(() -> {
+                FilmCatalog.Words found = null;
+                try {
+                    FilmCatalog.Entry e = FilmCatalog.resolve(t, FilmCatalog.downloadIndex());
+                    if (e != null) found = FilmCatalog.downloadFilm(e.id);
+                } catch (Exception ignored) {
+                    // Offline or the site is down: fall back to the built-in words.
+                }
+                final FilmCatalog.Words w = found;
+                runOnUiThread(() -> addFilm(t, w));
+            }).start();
+        });
+        root.addView(addBtn, pillLp(12));
+        root.addView(addStatus);
 
-        TextView privacy = Style.text(this, "Unspoilt reads text only inside TikTok and YouTube, on your phone. Nothing on your screen is stored or sent anywhere.", 14, Style.MUTED, Style.regular(this));
+        TextView privacy = Style.text(this, "Unspoilt reads text only inside TikTok and YouTube, on your phone. Nothing on your screen is stored or sent anywhere. The app only goes online to download film word lists.", 14, Style.MUTED, Style.regular(this));
         privacy.setGravity(Gravity.CENTER);
         privacy.setPadding(dp(8), dp(40), dp(8), 0);
         root.addView(privacy);
@@ -252,6 +262,60 @@ public class MainActivity extends Activity {
         startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
     }
 
+    private void addFilm(String typed, FilmCatalog.Words found) {
+        if (isFinishing()) return;
+        List<SpoilerMatcher.Film> copy = new ArrayList<>(prefs.films());
+        String title = found != null && !found.title.isEmpty() ? found.title : typed;
+        SpoilerMatcher.Film added = SpoilerMatcher.withPresets(title, new ArrayList<>());
+        if (found != null) added = added.withCatalog(found, System.currentTimeMillis());
+        copy.add(added);
+        prefs.setFilms(copy);
+        render();
+        if (found != null) {
+            dialog().setTitle("Found " + title)
+                    .setMessage(added.normalCount() + " words will be blocked, from character and cast names to places and hashtags."
+                            + (added.bunkerCount() > 0 ? " Bunker mode adds " + added.bunkerCount() + " broader words." : "")
+                            + "\n\nThe list stays hidden so it can't spoil anything, and it updates by itself.")
+                    .setPositiveButton("OK", null)
+                    .show();
+        } else if (added.keywords.isEmpty()) {
+            dialog().setTitle("Not in our list yet")
+                    .setMessage("Unspoilt will block \u201C" + typed + "\u201D. It isn't in Unspoilt's film list yet (or you're offline), so for better protection add character and actor names with Edit words.")
+                    .setPositiveButton("OK", null)
+                    .show();
+        }
+    }
+
+    /** Fetch newer catalog lists for films added earlier, at most once a day each. */
+    private void refreshCatalog() {
+        final List<SpoilerMatcher.Film> films = prefs.films();
+        final long now = System.currentTimeMillis();
+        boolean due = false;
+        for (SpoilerMatcher.Film f : films) if (!f.catalogId.isEmpty() && now - f.autoChecked > 86_400_000L) due = true;
+        if (!due) return;
+        new Thread(() -> {
+            List<SpoilerMatcher.Film> out = new ArrayList<>();
+            boolean changed = false;
+            for (SpoilerMatcher.Film f : films) {
+                if (!f.catalogId.isEmpty() && now - f.autoChecked > 86_400_000L) {
+                    try {
+                        FilmCatalog.Words w = FilmCatalog.downloadFilm(f.catalogId);
+                        if (w != null) { out.add(f.withCatalog(w, now)); changed = true; continue; }
+                    } catch (Exception ignored) { }
+                }
+                out.add(f);
+            }
+            if (!changed) return;
+            runOnUiThread(() -> {
+                // Only save if the list wasn't changed meanwhile.
+                if (SpoilerMatcher.encode(prefs.films()).equals(SpoilerMatcher.encode(films))) {
+                    prefs.setFilms(out);
+                    if (!isFinishing()) render();
+                }
+            });
+        }).start();
+    }
+
     private void editFilm(final List<SpoilerMatcher.Film> films, final int index) {
         final SpoilerMatcher.Film f = films.get(index);
         LinearLayout form = new LinearLayout(this);
@@ -275,6 +339,12 @@ public class MainActivity extends Activity {
         fr.setPadding(dp(16), dp(12), dp(16), dp(12));
         roundField(fr, 18);
         form.addView(fr);
+        if (!f.autoKeywords.isEmpty() || !f.autoFranchise.isEmpty()) {
+            TextView note = Style.text(this, "Plus " + (f.autoKeywords.size() + f.autoFranchise.size())
+                    + " words from Unspoilt's list for this film. They're hidden here so the list can't spoil anything, and they update by themselves.", 13, Style.MUTED, Style.regular(this));
+            note.setPadding(0, dp(14), 0, 0);
+            form.addView(note);
+        }
         ScrollView sv = new ScrollView(this);
         sv.addView(form);
 
@@ -282,7 +352,7 @@ public class MainActivity extends Activity {
                 .setView(sv)
                 .setPositiveButton("Save words", (d, w) -> {
                     List<SpoilerMatcher.Film> copy = new ArrayList<>(films);
-                    copy.set(index, new SpoilerMatcher.Film(f.title,
+                    copy.set(index, f.withOwnWords(
                             SpoilerMatcher.split(kw.getText().toString(), ","),
                             SpoilerMatcher.split(fr.getText().toString(), ",")));
                     prefs.setFilms(copy);
