@@ -125,8 +125,12 @@ public class SpoilerShieldService extends AccessibilityService {
     private View bunkerBackdrop;
     private View bunkerCard;
     private TextView bunkerMessage;
-    private String bunkerRevealedKey;
+    // "Show anyway": the matching texts of the video the person chose to see, so only that video is let through.
+    private final java.util.Set<String> revealedTexts = new java.util.HashSet<>();
     private String bunkerKey;
+    // The cover fades out instead of vanishing, so a quick re-cover (next video also blocked) never flashes.
+    private boolean bunkerFading = false;
+    private final Runnable unmuteTask = () -> mute(false);
     private boolean weMuted = false;
 
     // Bunker mode looks ahead: TikTok and YouTube load the next video before you swipe to it.
@@ -136,6 +140,12 @@ public class SpoilerShieldService extends AccessibilityService {
     private long lastBunkerMatchAt = 0;
     private static final long KEEP_AFTER_MATCH_MS = 350;
     private static final long HOLD_AFTER_SWIPE_MS = 300;
+    // When the look-ahead saw that the NEXT video is blocked too, keep the cover up through the gap
+    // while TikTok loads its caption, instead of dropping it and putting it back.
+    private long armedHoldUntil = 0;
+    private static final long ARMED_HOLD_MS = 1200;
+    private static final long FADE_MS = 160;
+    private static final long UNMUTE_DELAY_MS = 300;
 
     // Verdicts already worked out for a piece of text (cleared when settings change).
     private static final SpoilerMatcher.Verdict NONE = new SpoilerMatcher.Verdict("", "");
@@ -186,10 +196,12 @@ public class SpoilerShieldService extends AccessibilityService {
         }
 
         if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
-            if (bunker && armed != null && bunkerBackdrop == null) {
-                // The next video is about the film: cover now, before it slides into view.
-                // (Not muted yet: that waits until the spoiler is actually on screen.)
-                showBunker(armed, "upcoming|" + armed.film, false);
+            if (bunker && armed != null) {
+                // The next video is about the film: cover now, before it slides into view,
+                // and keep covering while its caption loads. (Not muted yet: that waits until
+                // the spoiler is actually on screen.)
+                if (bunkerBackdrop == null || bunkerFading) showBunker(armed, "upcoming|" + armed.film, false);
+                armedHoldUntil = System.currentTimeMillis() + ARMED_HOLD_MS;
             }
             // While the feed is moving (and just after), a cover that's up stays up.
             if (bunkerBackdrop != null) holdCoverUntil = System.currentTimeMillis() + HOLD_AFTER_SWIPE_MS;
@@ -613,9 +625,10 @@ public class SpoilerShieldService extends AccessibilityService {
             for (Item item : items) {
                 SpoilerMatcher.Verdict v = broad(item.text);
                 if (v == null) continue;
+                if (revealedTexts.contains(item.text)) continue; // "Show anyway" for this video
                 String key = v.film + "|" + item.text;
-                if (key.equals(bunkerRevealedKey)) break; // "Show anyway" for this video
                 lastBunkerMatchAt = System.currentTimeMillis();
+                armedHoldUntil = 0;
                 showBunker(v, key, true);
                 removePanels();
                 closeSheet(false);
@@ -624,15 +637,15 @@ public class SpoilerShieldService extends AccessibilityService {
             // Keep the cover through a swipe, and through brief flickers while a video plays,
             // so it (and the sound) doesn't switch on and off.
             long now = System.currentTimeMillis();
-            long keepUntil = Math.max(holdCoverUntil, lastBunkerMatchAt + KEEP_AFTER_MATCH_MS);
-            if (bunkerBackdrop != null && now < keepUntil) {
+            long keepUntil = Math.max(Math.max(holdCoverUntil, lastBunkerMatchAt + KEEP_AFTER_MATCH_MS), armedHoldUntil);
+            if (bunkerBackdrop != null && !bunkerFading && now < keepUntil) {
                 handler.postDelayed(this::scheduleScan, keepUntil - now);
                 return;
             }
         } else {
             armed = null;
         }
-        hideBunker();
+        fadeOutBunker();
 
         int screenW = getResources().getDisplayMetrics().widthPixels;
         int screenH = getResources().getDisplayMetrics().heightPixels;
@@ -1093,7 +1106,16 @@ public class SpoilerShieldService extends AccessibilityService {
 
     private void showBunker(SpoilerMatcher.Verdict v, String key, boolean confirmed) {
         bunkerKey = key;
+        handler.removeCallbacks(unmuteTask);
         if (bunkerBackdrop != null) {
+            // Already up (or fading out): keep the same cover, so moving between two blocked
+            // videos is seamless. Just bring it back to full strength and update the film.
+            if (bunkerFading) {
+                bunkerFading = false;
+                bunkerBackdrop.animate().cancel();
+                bunkerBackdrop.animate().alpha(1f).setDuration(90).start();
+                if (bunkerCard != null) { bunkerCard.animate().cancel(); bunkerCard.animate().alpha(1f).setDuration(90).start(); }
+            }
             bunkerMessage.setText("This video looks like it\u2019s about " + v.film + ".");
             if (confirmed) mute(true);
             return;
@@ -1132,9 +1154,12 @@ public class SpoilerShieldService extends AccessibilityService {
 
         // "Show anyway": a small button near the bottom, the only part that takes taps.
         Button show = Style.secondary(this, "Show anyway", view -> {
-            bunkerRevealedKey = bunkerKey;
+            // Let through only what's on screen now (this video), not the next blocked one.
+            revealedTexts.clear();
+            for (Item item : items) if (broad(item.text) != null) revealedTexts.add(item.text);
             holdCoverUntil = 0;
             lastBunkerMatchAt = 0;
+            armedHoldUntil = 0;
             hideBunker();
         });
         WindowManager.LayoutParams showLp = overlayParams(dp(190), dp(50), true);
@@ -1144,7 +1169,19 @@ public class SpoilerShieldService extends AccessibilityService {
         if (confirmed) mute(true);
     }
 
+    /** Fade the cover out. If the next video turns out to be blocked too, showBunker brings it back. */
+    private void fadeOutBunker() {
+        if (bunkerBackdrop == null || bunkerFading) return;
+        bunkerFading = true;
+        final View backdrop = bunkerBackdrop;
+        if (bunkerCard != null) bunkerCard.animate().alpha(0f).setDuration(FADE_MS).start();
+        backdrop.animate().alpha(0f).setDuration(FADE_MS).withEndAction(() -> {
+            if (bunkerFading && bunkerBackdrop == backdrop) hideBunker();
+        }).start();
+    }
+
     private void hideBunker() {
+        bunkerFading = false;
         if (bunkerCard != null) safeRemove(bunkerCard);
         if (bunkerBackdrop != null) {
             if (bunkerBackdrop instanceof LinearLayout) {
@@ -1159,7 +1196,9 @@ public class SpoilerShieldService extends AccessibilityService {
         bunkerBackdrop = null;
         bunkerMessage = null;
         bunkerKey = null;
-        mute(false);
+        // Wait a moment before turning the sound back on, in case the next video is blocked too.
+        handler.removeCallbacks(unmuteTask);
+        if (weMuted) handler.postDelayed(unmuteTask, UNMUTE_DELAY_MS);
     }
 
     /** Mute the video's sound while the Bunker cover is up, and only undo our own mute. */
@@ -1167,6 +1206,7 @@ public class SpoilerShieldService extends AccessibilityService {
         AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
         if (am == null) return;
         try {
+            if (on) handler.removeCallbacks(unmuteTask);
             if (on && !weMuted) {
                 am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0);
                 weMuted = true;
@@ -1185,6 +1225,8 @@ public class SpoilerShieldService extends AccessibilityService {
         removePanels();
         closeSheet(false);
         hideBunker();
+        handler.removeCallbacks(unmuteTask);
+        mute(false); // left TikTok/YouTube: sound back straight away
     }
 
     private void safeRemove(View v) {
