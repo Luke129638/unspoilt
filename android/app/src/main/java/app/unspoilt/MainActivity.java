@@ -147,7 +147,7 @@ public class MainActivity extends Activity {
 
         // ----- Modes -----
         LinearLayout modes = panel(36);
-        modes.addView(toggle("Filtering", "Cover comments, captions and videos that mention your films.",
+        modes.addView(toggle("Filtering", "Hide single spoiler comments, plus captions and videos that mention your films. Comment sections stay open.",
                 prefs.enabled(), checked -> prefs.setEnabled(checked)));
         View divider = new View(this);
         divider.setBackgroundColor(Style.HAIRLINE);
