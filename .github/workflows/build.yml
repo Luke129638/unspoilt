@@ -37,6 +37,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk Unspoilt-Android-test.apk
+          # A new release per build keeps every download count (the website links to the latest one).
+          gh release create "build-${{ github.run_number }}" Unspoilt-Android-test.apk \
+            --latest --target "${{ github.sha }}" \
+            --title "Unspoilt build ${{ github.run_number }}" \
+            --notes "Build ${{ github.run_number }} from main. Download from https://getunspoilt.com"
+          # The older test-build link keeps working too.
           gh release delete test-build --yes --cleanup-tag || true
           gh release create test-build Unspoilt-Android-test.apk \
             --prerelease --target "${{ github.sha }}" \
@@ -69,8 +75,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp dist/phone-browser/install.html Unspoilt-phone-browser-install.html
-          gh release upload test-build --clobber \
-            dist/unspoilt-firefox.xpi \
-            dist/unspoilt-chrome-edge-opera.zip \
-            dist/unspoilt-safari-app-store-connect.zip \
-            Unspoilt-phone-browser-install.html
+          FILES="dist/unspoilt-firefox.xpi dist/unspoilt-chrome-edge-opera.zip dist/unspoilt-safari-app-store-connect.zip Unspoilt-phone-browser-install.html tools/iphone-setup-copied.gif"
+          gh release upload "build-${{ github.run_number }}" --clobber $FILES
+          gh release upload test-build --clobber $FILES

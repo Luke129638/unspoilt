@@ -98,7 +98,7 @@ a:focus-visible,button:focus-visible{outline:2px solid #F4F6FB;outline-offset:3p
               <p style="margin: 2px 0 0; font-size: 14px; color: #9CA3B5">Works inside the TikTok and YouTube apps</p>
             </div>
           </div>
-          <a href="https://github.com/Luke129638/unspoilt/releases/download/test-build/Unspoilt-Android-test.apk" style="display: flex; align-items: center; justify-content: center; min-height: 54px; border-radius: 999px; background: #5A6BFF; color: #080A14; text-decoration: none; font-size: 16px; font-weight: 600; box-shadow: 0 12px 30px -12px rgba(70,85,240,1)">Download for Android</a>
+          <a href="https://github.com/Luke129638/unspoilt/releases/latest/download/Unspoilt-Android-test.apk" style="display: flex; align-items: center; justify-content: center; min-height: 54px; border-radius: 999px; background: #5A6BFF; color: #080A14; text-decoration: none; font-size: 16px; font-weight: 600; box-shadow: 0 12px 30px -12px rgba(70,85,240,1)">Download for Android</a>
           <p style="margin: 0; font-size: 14px; color: #9CA3B5">Android 8 or later. Free.</p>
           <ol class="u-steps" style="margin: 0; padding-left: 22px; font-size: 15px; line-height: 1.6; color: #D9DDE8">
             <li>Tap <strong style="color: #F4F6FB">Download for Android</strong>. If your browser warns about the file, tap <strong style="color: #F4F6FB">Download anyway</strong>, then <strong style="color: #F4F6FB">Open</strong>.</li>
@@ -121,7 +121,7 @@ a:focus-visible,button:focus-visible{outline:2px solid #F4F6FB;outline-offset:3p
               <p style="margin: 2px 0 0; font-size: 14px; color: #9CA3B5">Chrome, Edge, Brave and Opera</p>
             </div>
           </div>
-          <a href="https://github.com/Luke129638/unspoilt/releases/download/test-build/unspoilt-chrome-edge-opera.zip" style="display: flex; align-items: center; justify-content: center; min-height: 54px; border-radius: 999px; background: #5A6BFF; color: #080A14; text-decoration: none; font-size: 16px; font-weight: 600; box-shadow: 0 12px 30px -12px rgba(70,85,240,1)">Download for computer</a>
+          <a href="https://github.com/Luke129638/unspoilt/releases/latest/download/unspoilt-chrome-edge-opera.zip" style="display: flex; align-items: center; justify-content: center; min-height: 54px; border-radius: 999px; background: #5A6BFF; color: #080A14; text-decoration: none; font-size: 16px; font-weight: 600; box-shadow: 0 12px 30px -12px rgba(70,85,240,1)">Download for computer</a>
           <p style="margin: 0; font-size: 14px; color: #9CA3B5">The most precise filter: every comment stays hidden until it’s checked. Firefox is coming soon.</p>
           <ol class="u-steps" style="margin: 0; padding-left: 22px; font-size: 15px; line-height: 1.6; color: #D9DDE8">
             <li>Download the file and unzip it. You’ll get a folder.</li>
@@ -197,10 +197,11 @@ a:focus-visible,button:focus-visible{outline:2px solid #F4F6FB;outline-offset:3p
 (function(){
   var btn=document.getElementById('copyBtn'),box=document.getElementById('codeBox'),ta=document.getElementById('codeText'),code='';
   fetch('setup-code.txt').then(function(r){return r.text()}).then(function(t){code=t.trim();ta.value=code}).catch(function(){});
-  function fail(){box.hidden=false;ta.focus();ta.select();}
+  function count(){try{new Image().src='https://github.com/Luke129638/unspoilt/releases/latest/download/iphone-setup-copied.gif?t='+Date.now();}catch(e){}}
+  function fail(){count();box.hidden=false;ta.focus();ta.select();}
   btn.addEventListener('click',function(){
     if(!code||!navigator.clipboard){return fail();}
-    navigator.clipboard.writeText(code).then(function(){btn.textContent='Copied ✓  Now follow step 2';btn.style.background='#4ADE80';},fail);
+    navigator.clipboard.writeText(code).then(function(){count();btn.textContent='Copied ✓  Now follow step 2';btn.style.background='#4ADE80';},fail);
   });
 })();
 </script>
