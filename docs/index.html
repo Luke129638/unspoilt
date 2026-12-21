@@ -207,5 +207,57 @@ a:focus-visible,button:focus-visible{outline:2px solid #F4F6FB;outline-offset:3p
   });
 })();
 </script>
+
+<!-- Beta sign-up: asks for an email before a download. Inactive until KIT_FORM_ID is set. -->
+<div id="su" hidden style="position:fixed;inset:0;z-index:50;background:rgba(5,6,10,.78);display:flex;align-items:center;justify-content:center;padding:20px;font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">
+  <form id="suForm" style="width:100%;max-width:420px;background:linear-gradient(180deg,#151927,#11141D);border:1px solid rgba(110,125,255,.55);border-radius:24px;padding:28px 26px;box-shadow:0 0 50px -12px rgba(90,107,255,.9);color:#F4F6FB">
+    <h2 id="suTitle" style="margin:0 0 8px;font-size:26px;font-weight:800;letter-spacing:-.03em;line-height:1.1">Join the Unspoilt beta</h2>
+    <p style="margin:0 0 18px;color:#9CA3B5;font-size:15px;line-height:1.5">Enter your email and your download starts straight away. We'll email you a couple of times to ask how the beta is going.</p>
+    <label for="suEmail" style="display:block;font-size:13px;color:#9CA3B5;margin-bottom:6px">Email</label>
+    <input id="suEmail" name="email_address" type="email" required autocomplete="email" placeholder="you@example.com" style="width:100%;box-sizing:border-box;min-height:50px;border-radius:14px;border:1px solid rgba(140,153,255,.3);background:#0A0C12;color:#F4F6FB;font:inherit;font-size:16px;padding:0 14px">
+    <p id="suError" role="alert" style="margin:8px 0 0;color:#FF8A8A;font-size:13px" hidden></p>
+    <button type="submit" id="suGo" style="margin-top:16px;width:100%;min-height:52px;border:0;border-radius:999px;background:#5A6BFF;color:#080A14;font:inherit;font-weight:600;font-size:16px;cursor:pointer;box-shadow:0 12px 30px -12px rgba(70,85,240,1)">Join and download</button>
+    <p style="margin:14px 0 0;color:#6B7286;font-size:12px;line-height:1.5">Beta emails only, no spam, and you can unsubscribe from any email. See our <a href="privacy.html" style="color:#9CA3B5">privacy policy</a>.</p>
+    <button type="button" id="suSkip" style="margin-top:10px;background:none;border:0;color:#9CA3B5;font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;padding:6px 0">Download without joining</button>
+  </form>
+</div>
+<iframe name="suFrame" title="" hidden style="display:none"></iframe>
+<script>
+(function(){
+  // Your Kit form's number (Kit > Grow > Landing Pages & Forms > your form > Embed). Empty = no sign-up step.
+  var KIT_FORM_ID = '';
+  if (!/^\d+$/.test(KIT_FORM_ID)) return;
+  var done = false, pending = null, bypass = false;
+  try { done = localStorage.getItem('unspoilt-beta') === 'yes'; } catch (e) {}
+  var su = document.getElementById('su'), form = document.getElementById('suForm'), email = document.getElementById('suEmail'), err = document.getElementById('suError');
+  function open(action){ pending = action; su.hidden = false; err.hidden = true; setTimeout(function(){ email.focus(); }, 30); }
+  function close(){ su.hidden = true; }
+  function go(){ close(); var a = pending; pending = null; if (a) a(); }
+  document.addEventListener('click', function(e){
+    if (done || bypass) return;
+    var t = e.target.closest ? e.target.closest('a[href*="/releases/latest/download/"], #copyBtn') : null;
+    if (!t) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (t.id === 'copyBtn') open(function(){ bypass = true; t.click(); bypass = false; });
+    else { var href = t.href; open(function(){ window.location.href = href; }); }
+  }, true);
+  su.addEventListener('click', function(e){ if (e.target === su) close(); });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !su.hidden) close(); });
+  document.getElementById('suSkip').addEventListener('click', go);
+  form.addEventListener('submit', function(e){
+    e.preventDefault();
+    var v = email.value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { err.textContent = 'Please enter a valid email address.'; err.hidden = false; return; }
+    // Post to Kit through a hidden frame, so the page never leaves and no data goes anywhere else.
+    var f = document.createElement('form');
+    f.method = 'POST'; f.action = 'https://app.kit.com/forms/' + KIT_FORM_ID + '/subscriptions'; f.target = 'suFrame'; f.hidden = true;
+    var i = document.createElement('input'); i.type = 'hidden'; i.name = 'email_address'; i.value = v; f.appendChild(i);
+    document.body.appendChild(f); f.submit(); f.remove();
+    done = true;
+    try { localStorage.setItem('unspoilt-beta', 'yes'); } catch (e2) {}
+    go();
+  });
+})();
+</script>
 </body>
 </html>
