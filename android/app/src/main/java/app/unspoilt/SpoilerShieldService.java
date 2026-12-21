@@ -100,6 +100,7 @@ public class SpoilerShieldService extends AccessibilityService {
     private static final long CHECKING_MAX_MS = 1500;
     private static final long INSTANT_GRACE_MS = 1200; // how long a tap-cover waits for the sheet
     private long instantUntil = 0;
+    private int lastLoaded = -1;
     private static final int LOADED_ITEMS = 6;
     private int sheetState = SHEET_NONE;
     private int shownState = SHEET_NONE;
@@ -193,12 +194,74 @@ public class SpoilerShieldService extends AccessibilityService {
             // While the feed is moving (and just after), a cover that's up stays up.
             if (bunkerBackdrop != null) holdCoverUntil = System.currentTimeMillis() + HOLD_AFTER_SWIPE_MS;
             // Move caption/tile covers with the content while scrolling, so nothing peeks out.
-            if (Build.VERSION.SDK_INT >= 28) {
-                int dy = event.getScrollDeltaY();
-                if (dy != 0) shiftMovingCovers(-dy);
+            int dy = Build.VERSION.SDK_INT >= 28 ? event.getScrollDeltaY() : 0;
+            if (dy != 0) shiftMovingCovers(-dy);
+            // A clean comments section is scrolling: new comments slide in from the bottom.
+            // Shield that edge and check straight away, so each one is checked before it's readable.
+            if (sheetState == SHEET_CLEAR && dy >= 0) {
+                showScrollShield();
+                scanNow();
+                return;
             }
         }
         scheduleScan();
+    }
+
+    /** Check immediately, skipping the usual gap between checks (used while comments scroll). */
+    private void scanNow() {
+        handler.removeCallbacks(scanTask);
+        scanQueued = false;
+        lastScanAt = System.currentTimeMillis();
+        scan();
+    }
+
+    // ---------- Scroll shield: the edge where new comments slide in ----------
+
+    private View scrollShield;
+    private WindowManager.LayoutParams shieldLp;
+    private long shieldUntil = 0;
+    private Rect commentList; // the comments list inside the open sheet
+    private static final long SHIELD_LINGER_MS = 350;
+    private final Runnable shieldCheck = () -> {
+        if (System.currentTimeMillis() >= shieldUntil) hideScrollShield();
+    };
+
+    private void showScrollShield() {
+        if (commentList == null || windowManager == null) return;
+        shieldUntil = System.currentTimeMillis() + SHIELD_LINGER_MS;
+        handler.removeCallbacks(shieldCheck);
+        handler.postDelayed(shieldCheck, SHIELD_LINGER_MS + 20);
+        int h = Math.max(dp(150), commentList.height() * 32 / 100);
+        int top = commentList.bottom - h;
+        if (scrollShield != null) {
+            if (shieldLp.y != top || shieldLp.height != h) {
+                shieldLp.y = top;
+                shieldLp.height = h;
+                safeUpdate(scrollShield, shieldLp);
+            }
+            return;
+        }
+        LinearLayout strip = new LinearLayout(this);
+        strip.setOrientation(LinearLayout.VERTICAL);
+        strip.setGravity(Gravity.CENTER);
+        strip.setBackground(Style.glowPanel(this, Style.roundTop(this, 18), 0.9f));
+        TextView t = Style.text(this, "Checking new comments\u2026", 14, Style.STONE, Style.medium(this));
+        t.setGravity(Gravity.CENTER);
+        strip.addView(t);
+        // Not touchable: your swipe goes straight through to the list, so scrolling stays smooth.
+        shieldLp = overlayParams(commentList.width(), h, false);
+        shieldLp.x = commentList.left;
+        shieldLp.y = top;
+        if (addOverlay(strip, shieldLp)) scrollShield = strip;
+    }
+
+    private void hideScrollShield() {
+        handler.removeCallbacks(shieldCheck);
+        if (scrollShield == null) return;
+        final View v = scrollShield;
+        scrollShield = null;
+        shieldLp = null;
+        v.animate().alpha(0f).setDuration(140).withEndAction(() -> safeRemove(v)).start();
     }
 
     /** The comments button on a video: "Read or add comments. 525 comments", "Comments", "View 1.2K comments". */
@@ -668,6 +731,12 @@ public class SpoilerShieldService extends AccessibilityService {
             sheetFilm = videoFilm != null ? videoFilm : "";
         }
 
+        commentList = null;
+        for (ListInfo l : lists.values()) {
+            if (l.bounds.top >= sheet.top - dp(4) && (commentList == null || l.bounds.height() > commentList.height())) {
+                commentList = l.bounds;
+            }
+        }
         if (sheetState != SHEET_REVEALED && sheetState != SHEET_KNOWN) {
             int loaded = 0;
             String known = null;
@@ -700,12 +769,16 @@ public class SpoilerShieldService extends AccessibilityService {
                 sheetState = SHEET_KNOWN;
                 sheetFilm = known;
             } else if (sheetState == SHEET_CHECKING) {
-                if (loaded >= LOADED_ITEMS || now - sheetSince > CHECKING_MAX_MS) sheetState = SHEET_CLEAR;
-                else handler.postDelayed(this::scheduleScan, 120); // look again as comments arrive
+                // Clean only once enough comments have loaded AND they've stopped changing.
+                boolean settled = loaded >= LOADED_ITEMS && loaded == lastLoaded;
+                lastLoaded = loaded;
+                if (settled || now - sheetSince > CHECKING_MAX_MS) sheetState = SHEET_CLEAR;
+                else handler.postDelayed(this::scheduleScan, 90); // look again as comments arrive
             }
         }
 
         boolean covered = sheetState == SHEET_CHECKING || sheetState == SHEET_KNOWN || sheetState == SHEET_MAYBE;
+        if (covered || sheetState == SHEET_REVEALED) hideScrollShield();
         if (!covered) {
             fadeOutSheet();
             return;
@@ -840,6 +913,9 @@ public class SpoilerShieldService extends AccessibilityService {
         sheetMissing = 0;
         lastSheetTop = -1;
         instantUntil = 0;
+        lastLoaded = -1;
+        commentList = null;
+        hideScrollShield();
     }
 
     // ---------- Caption and tile panels ----------
