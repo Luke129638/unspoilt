@@ -36,13 +36,14 @@ import java.util.regex.Pattern;
  * mentions a film on the watchlist. Everything happens on the phone: no screen text
  * is stored or sent anywhere.
  *
- *  - Comments, normal mode: the section stays open; only the comments that mention a film
- *    are covered, one row each ("Spoiler hidden"), and the covers move with the list.
- *    This catches trolls posting "thor dies" under unrelated videos.
- *  - Comments, Bunker mode: the comments sheet (found by its "Add comment" box) is covered
- *    in the first frame it appears ("may contain spoilers"), following the sheet as it slides.
- *  - Captions: from the top of the caption down past the search bar, stopping above the
- *    app's bottom menu and leaving the like/comment/share buttons usable.
+ *  - Comments: the comments sheet (found by its "Add comment" box) is covered in the first
+ *    frame it appears. Normal mode then checks the loaded comments, including those just
+ *    below the screen, and keeps the whole sheet covered only if one is a spoiler (catching
+ *    trolls posting "thor dies" under unrelated videos); otherwise the cover fades away.
+ *    Comments loaded later, while scrolling, are checked before they reach the screen.
+ *    Bunker mode always keeps the sheet covered ("may contain spoilers").
+ *  - Captions: one box from the top of the caption down past the search bar, stopping above
+ *    the app's bottom menu and leaving the like/comment/share buttons usable.
  *  - Feeds and search results: the whole video tile.
  *  - Bunker mode: the whole screen, muted. Swipes pass through it, so you can scroll on.
  */
@@ -96,8 +97,8 @@ public class SpoilerShieldService extends AccessibilityService {
     private static final int SHEET_MAYBE = 3;     // Bunker mode: always covered
     private static final int SHEET_CLEAR = 4;     // checked, nothing found
     private static final int SHEET_REVEALED = 5;  // user tapped "Show anyway"
-    private static final long CHECKING_MAX_MS = 2000;
-    private static final int LOADED_ITEMS = 4;
+    private static final long CHECKING_MAX_MS = 1500;
+    private static final int LOADED_ITEMS = 6;
     private int sheetState = SHEET_NONE;
     private int shownState = SHEET_NONE;
     private long sheetSince = 0;
@@ -253,6 +254,8 @@ public class SpoilerShieldService extends AccessibilityService {
     private final Map<String, ListInfo> lists = new HashMap<>();
     private final Set<String> listsWithReplies = new HashSet<>();
     private final List<Rect> wideBoxes = new ArrayList<>();
+    // Text in rows a list has loaded but not yet shown (just below the screen), per list.
+    private final Map<String, List<String>> upcomingText = new HashMap<>();
     private Rect commentInput;
 
     private void collect(AccessibilityNodeInfo root) {
@@ -261,6 +264,7 @@ public class SpoilerShieldService extends AccessibilityService {
         lists.clear();
         listsWithReplies.clear();
         wideBoxes.clear();
+        upcomingText.clear();
         commentInput = null;
         DisplayMetrics dm = getResources().getDisplayMetrics();
         int blockLimit = screenArea() * 35 / 100;
@@ -309,6 +313,8 @@ public class SpoilerShieldService extends AccessibilityService {
             // Bunker look-ahead: in a full-screen feed, read the caption of the NEXT video only
             // (already loaded but not yet on screen). Never the previous one.
             if (bunker && isList && area >= fullScreenish) lookAhead(node);
+            // Comments look-ahead: read rows a smaller list has loaded but not yet shown.
+            if (isList && area < fullScreenish) readUpcomingRows(node, childList.key);
 
             for (int i = node.getChildCount() - 1; i >= 0; i--) {
                 AccessibilityNodeInfo child = node.getChild(i);
@@ -343,6 +349,33 @@ public class SpoilerShieldService extends AccessibilityService {
             cache.put(text, v);
         }
         return v == NONE ? null : v;
+    }
+
+    /** Reads the text of a list's rows that are loaded but not on screen (at most 200 nodes). */
+    private void readUpcomingRows(AccessibilityNodeInfo list, String key) {
+        List<String> texts = null;
+        int visited = 0;
+        for (int i = 0; i < list.getChildCount() && visited < 200; i++) {
+            AccessibilityNodeInfo row = list.getChild(i);
+            if (row == null || row.isVisibleToUser()) continue;
+            ArrayDeque<AccessibilityNodeInfo> stack = new ArrayDeque<>();
+            stack.push(row);
+            while (!stack.isEmpty() && visited < 200) {
+                AccessibilityNodeInfo n = stack.pop();
+                visited++;
+                CharSequence t = n.getText();
+                if (t == null || t.length() < 4) t = n.getContentDescription();
+                if (t != null && t.length() >= 4) {
+                    if (texts == null) texts = new ArrayList<>();
+                    texts.add(t.toString());
+                }
+                for (int c = n.getChildCount() - 1; c >= 0; c--) {
+                    AccessibilityNodeInfo ch = n.getChild(c);
+                    if (ch != null) stack.push(ch);
+                }
+            }
+        }
+        if (texts != null) upcomingText.put(key, texts);
     }
 
     /** Reads the text of the feed page just after the one on screen (at most 250 nodes). */
@@ -517,46 +550,50 @@ public class SpoilerShieldService extends AccessibilityService {
         int actionsLeft = actionColumnLeft(screenW);
         Map<String, Rect> wanted = new LinkedHashMap<>();
         Map<String, String> wantedFilm = new HashMap<>();
-        Set<String> rowsTaken = new HashSet<>();
+        int captionTop = Integer.MAX_VALUE;
+        String captionFilm = null;
+        String captionText = null;
         for (Item item : items) {
-            boolean inSheet = sheet != null && item.bounds.bottom > sheet.top;
-            if (inSheet && bunker) continue; // Bunker mode covers the whole sheet
+            if (sheet != null && item.bounds.bottom > sheet.top) continue; // the sheet has its own cover
             SpoilerMatcher.Verdict v = bunker ? broad(item.text) : normal(item.text);
             if (v == null) continue;
 
-            if (inSheet) {
-                // One spoiler comment: cover its whole row, kept inside the list so it never
-                // spills over the header or the comment box.
-                Rect area = new Rect(item.row != null && item.row.height() <= dp(320) ? item.row : item.bounds);
+            if (item.row != null && item.row.width() * item.row.height() <= halfScreen) {
+                // A video tile in a feed or search results: cover the whole tile.
+                Rect area = new Rect(item.row);
                 if (item.list != null) area.intersect(item.list.bounds);
-                if (area.top < sheet.top) area.top = sheet.top;
-                if (area.width() <= 0 || area.height() < dp(12)) continue;
-                if (!rowsTaken.add(area.flattenToString())) continue; // one cover per comment
-                String key = "c:" + item.text; // follows the comment as the list scrolls
-                if (!revealed.contains(key) && wanted.size() < MAX_COVERS * 2) {
+                if (area.width() <= 0 || area.height() <= 0) continue;
+                String key = "m:" + area.flattenToString();
+                if (!revealed.contains(key) && !wanted.containsKey(key) && wanted.size() < MAX_COVERS) {
                     wanted.put(key, area);
                     wantedFilm.put(key, v.film);
                 }
                 continue;
             }
-
-            Rect area;
-            if (item.row != null && item.row.width() * item.row.height() <= halfScreen) {
-                // A video tile in a feed or search results: cover the whole tile.
-                area = new Rect(item.row);
-                if (item.list != null) area.intersect(item.list.bounds);
-            } else {
-                // A caption on a full-screen video: from the caption's top, down past the
-                // search bar to the bottom menu, clear of the like/comment/share buttons.
-                Rect b = item.block != null ? item.block : item.bounds;
-                int bottom = sheet != null ? Math.min(navTop, sheet.top) : navTop;
-                area = new Rect(dp(8), b.top - dp(14), actionsLeft - dp(4), bottom);
+            // Caption, hashtags or the search bar on a full-screen video: collected into one box.
+            Rect b = item.block != null ? item.block : item.bounds;
+            if (b.top < captionTop) {
+                captionTop = b.top;
+                captionFilm = v.film;
+                if (captionText == null) captionText = item.text;
             }
-            if (area.width() <= 0 || area.height() <= 0) continue;
-            String key = "m:" + area.flattenToString();
-            if (!revealed.contains(key) && !wanted.containsKey(key) && wanted.size() < MAX_COVERS) {
+        }
+        if (captionFilm != null) {
+            // Reach up to the top of the whole caption area (username, caption, hashtags,
+            // music, search bar), so it is one box, not one per line.
+            int bottom = sheet != null ? Math.min(navTop, sheet.top) : navTop;
+            for (Item it : items) {
+                if (it.row != null && it.row.width() * it.row.height() <= halfScreen) continue;
+                Rect b = it.block != null ? it.block : it.bounds;
+                if (b.top >= screenH * 45 / 100 && b.top < captionTop && b.right <= actionsLeft + dp(8) && b.bottom <= bottom) {
+                    captionTop = b.top;
+                }
+            }
+            Rect area = new Rect(dp(8), captionTop - dp(14), actionsLeft - dp(4), bottom);
+            String key = "cap:" + captionText; // one per video, kept while you watch it
+            if (area.width() > 0 && area.height() > 0 && !revealed.contains(key)) {
                 wanted.put(key, area);
-                wantedFilm.put(key, v.film);
+                wantedFilm.put(key, captionFilm);
             }
         }
         updatePanels(wanted, wantedFilm);
@@ -566,11 +603,6 @@ public class SpoilerShieldService extends AccessibilityService {
 
     private void updateSheet(Rect sheet, int screenH) {
         long now = System.currentTimeMillis();
-        if (!bunker) {
-            // Normal mode never blocks a whole comments section; spoiler comments are covered one by one.
-            if (sheetState != SHEET_NONE) closeSheet(true);
-            return;
-        }
         if (sheet == null) {
             // Allow one missed scan (the sheet can blink out of the tree while it animates).
             if (sheetState != SHEET_NONE && ++sheetMissing >= 2) closeSheet(true);
@@ -593,6 +625,22 @@ public class SpoilerShieldService extends AccessibilityService {
                 if (v != null) {
                     known = v.film;
                     break;
+                }
+            }
+            // Also the comments just below the screen, so a spoiler is caught before it scrolls into view.
+            if (known == null) {
+                for (ListInfo l : lists.values()) {
+                    if (l.bounds.top < sheet.top - dp(4)) continue;
+                    List<String> upcoming = upcomingText.get(l.key);
+                    if (upcoming == null) continue;
+                    for (String t : upcoming) {
+                        SpoilerMatcher.Verdict v = bunker ? broad(t) : normal(t);
+                        if (v != null) {
+                            known = v.film;
+                            break;
+                        }
+                    }
+                    if (known != null) break;
                 }
             }
             if (known != null) {
