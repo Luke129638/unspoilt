@@ -195,6 +195,7 @@ a:focus-visible,button:focus-visible{outline:2px solid #F4F6FB;outline-offset:3p
 
 <script>
 (function(){
+  try{new Image().src='https://github.com/Luke129638/unspoilt/releases/latest/download/site-visit.gif?t='+Date.now();}catch(e){}
   var btn=document.getElementById('copyBtn'),box=document.getElementById('codeBox'),ta=document.getElementById('codeText'),code='';
   fetch('setup-code.txt').then(function(r){return r.text()}).then(function(t){code=t.trim();ta.value=code}).catch(function(){});
   function count(){try{new Image().src='https://github.com/Luke129638/unspoilt/releases/latest/download/iphone-setup-copied.gif?t='+Date.now();}catch(e){}}

@@ -6,7 +6,7 @@ import json, subprocess, datetime
 
 REPO = "Luke129638/unspoilt"
 EXPECTED = ["Unspoilt-Android-test.apk", "unspoilt-chrome-edge-opera.zip", "unspoilt-firefox.xpi",
-            "Unspoilt-phone-browser-install.html", "iphone-setup-copied.gif"]
+            "Unspoilt-phone-browser-install.html", "iphone-setup-copied.gif", "site-visit.gif"]
 
 def gh(path, jq):
     r = subprocess.run(["gh", "api", path, "--jq", jq], capture_output=True, text=True)

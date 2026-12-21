@@ -10,12 +10,13 @@ def kind(name):
     if n.endswith(".apk"): return "android"
     if "chrome" in n and n.endswith(".zip"): return "computer"
     if n.startswith("iphone-setup-copied"): return "iphone"
+    if n.startswith("site-visit"): return "visits"
     return "other"
 
 out = subprocess.run(["gh", "api", "--paginate", f"repos/{REPO}/releases?per_page=100",
                       "--jq", ".[] | {tag: .tag_name, assets: [.assets[] | {name, download_count}]}"],
                      capture_output=True, text=True, check=True).stdout
-totals = {"android": 0, "computer": 0, "iphone": 0, "other": 0}
+totals = {"android": 0, "computer": 0, "iphone": 0, "other": 0, "visits": 0}
 by_release = []
 for line in out.splitlines():
     if not line.strip(): continue

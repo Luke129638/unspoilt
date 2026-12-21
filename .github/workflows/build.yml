@@ -75,6 +75,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp dist/phone-browser/install.html Unspoilt-phone-browser-install.html
-          FILES="dist/unspoilt-firefox.xpi dist/unspoilt-chrome-edge-opera.zip dist/unspoilt-safari-app-store-connect.zip Unspoilt-phone-browser-install.html tools/iphone-setup-copied.gif"
+          FILES="dist/unspoilt-firefox.xpi dist/unspoilt-chrome-edge-opera.zip dist/unspoilt-safari-app-store-connect.zip Unspoilt-phone-browser-install.html tools/iphone-setup-copied.gif tools/site-visit.gif"
           gh release upload "build-${{ github.run_number }}" --clobber $FILES
           gh release upload test-build --clobber $FILES
