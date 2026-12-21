@@ -98,6 +98,8 @@ public class SpoilerShieldService extends AccessibilityService {
     private static final int SHEET_CLEAR = 4;     // checked, nothing found
     private static final int SHEET_REVEALED = 5;  // user tapped "Show anyway"
     private static final long CHECKING_MAX_MS = 1500;
+    private static final long INSTANT_GRACE_MS = 1200; // how long a tap-cover waits for the sheet
+    private long instantUntil = 0;
     private static final int LOADED_ITEMS = 6;
     private int sheetState = SHEET_NONE;
     private int shownState = SHEET_NONE;
@@ -178,6 +180,10 @@ public class SpoilerShieldService extends AccessibilityService {
             return;
         }
 
+        if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED && isCommentsButton(event)) {
+            coverSheetNow(); // before the sheet has even appeared
+        }
+
         if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
             if (bunker && armed != null && bunkerBackdrop == null) {
                 // The next video is about the film: cover now, before it slides into view.
@@ -193,6 +199,42 @@ public class SpoilerShieldService extends AccessibilityService {
             }
         }
         scheduleScan();
+    }
+
+    /** The comments button on a video: "Read or add comments. 525 comments", "Comments", "View 1.2K comments". */
+    private static final Pattern COMMENTS_BUTTON = Pattern.compile("(?i).*\\bcomments?\\b.*");
+
+    private boolean isCommentsButton(AccessibilityEvent event) {
+        CharSequence d = event.getContentDescription();
+        if (d != null && COMMENTS_BUTTON.matcher(d).matches() && !COMMENT_INPUT.matcher(d).matches()) return true;
+        for (CharSequence t : event.getText()) {
+            if (t != null && COMMENTS_BUTTON.matcher(t).matches() && !COMMENT_INPUT.matcher(t).matches()) return true;
+        }
+        return false;
+    }
+
+    /** Cover where the comments sheet is about to slide in, the moment the button is tapped. */
+    private void coverSheetNow() {
+        if (!enabled || films.isEmpty() || windowManager == null || bunkerBackdrop != null) return;
+        if (sheetCover != null || sheetState != SHEET_NONE) return; // only when no sheet is open yet
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        sheetState = bunker ? SHEET_MAYBE : SHEET_CHECKING;
+        sheetSince = System.currentTimeMillis();
+        sheetFilm = videoFilm != null ? videoFilm : "";
+        instantUntil = sheetSince + INSTANT_GRACE_MS;
+        int top = dm.heightPixels * 34 / 100;
+        buildSheetCover();
+        sheetLp = overlayParams(dm.widthPixels, dm.heightPixels - top, true);
+        sheetLp.x = 0;
+        sheetLp.y = top;
+        if (!addOverlay(sheetCover, sheetLp)) {
+            sheetCover = null;
+            sheetLp = null;
+            return;
+        }
+        showSheetState();
+        removeCaptionPanels(); // one box: the sheet cover takes over the caption's place
+        handler.postDelayed(this::scheduleScan, INSTANT_GRACE_MS + 50); // tidy up if no sheet appeared
     }
 
     /** Scan straight away if the last scan was long enough ago; otherwise as soon as it's allowed. */
@@ -485,7 +527,10 @@ public class SpoilerShieldService extends AccessibilityService {
             removeAllCovers();
             return;
         }
-        AccessibilityNodeInfo root = getRootInActiveWindow();
+        // Android 13+: fetch the screen in large batches instead of one item per round trip.
+        AccessibilityNodeInfo root = Build.VERSION.SDK_INT >= 33
+                ? getRootInActiveWindow(AccessibilityNodeInfo.FLAG_PREFETCH_DESCENDANTS_HYBRID)
+                : getRootInActiveWindow();
         if (root == null) return; // screen is changing; the next event scans again
         CharSequence pkg = root.getPackageName();
         if (pkg == null || !TARGET_APPS.contains(pkg.toString())) {
@@ -544,8 +589,6 @@ public class SpoilerShieldService extends AccessibilityService {
         }
         if (sheet == null || filmNow != null) videoFilm = filmNow;
 
-        updateSheet(sheet, screenH);
-
         int navTop = navigationTop(screenH);
         int actionsLeft = actionColumnLeft(screenW);
         Map<String, Rect> wanted = new LinkedHashMap<>();
@@ -578,31 +621,41 @@ public class SpoilerShieldService extends AccessibilityService {
                 if (captionText == null) captionText = item.text;
             }
         }
+        Rect captionArea = null;
+        String captionKey = null;
         if (captionFilm != null) {
-            // Reach up to the top of the whole caption area (username, caption, hashtags,
-            // music, search bar), so it is one box, not one per line.
+            // Reach up to the top of the whole caption area (film link, username, caption,
+            // hashtags, music, search bar), so it is one box, not one per line.
             int bottom = sheet != null ? Math.min(navTop, sheet.top) : navTop;
             for (Item it : items) {
                 if (it.row != null && it.row.width() * it.row.height() <= halfScreen) continue;
-                Rect b = it.block != null ? it.block : it.bounds;
-                if (b.top >= screenH * 45 / 100 && b.top < captionTop && b.right <= actionsLeft + dp(8) && b.bottom <= bottom) {
+                Rect b = it.bounds;
+                if (b.top >= screenH * 45 / 100 && b.top < captionTop && b.left < actionsLeft - dp(40)
+                        && b.bottom <= bottom + dp(8)) {
                     captionTop = b.top;
                 }
             }
-            Rect area = new Rect(dp(8), captionTop - dp(14), actionsLeft - dp(4), bottom);
-            String key = "cap:" + captionText; // one per video, kept while you watch it
-            if (area.width() > 0 && area.height() > 0 && !revealed.contains(key)) {
-                wanted.put(key, area);
-                wantedFilm.put(key, captionFilm);
+            captionArea = new Rect(dp(8), captionTop - dp(14), actionsLeft - dp(4), bottom);
+            captionKey = "cap:" + captionText; // one per video, kept while you watch it
+            if (captionArea.width() <= 0 || captionArea.height() <= 0 || revealed.contains(captionKey)) {
+                captionArea = null;
             }
+        }
+
+        // The comments sheet. If it is covered, its cover also takes in the caption: one box.
+        updateSheet(sheet, screenH, captionArea);
+        if (captionArea != null && sheetCover == null) {
+            wanted.put(captionKey, captionArea);
+            wantedFilm.put(captionKey, captionFilm);
         }
         updatePanels(wanted, wantedFilm);
     }
 
     // ---------- Comments sheet cover ----------
 
-    private void updateSheet(Rect sheet, int screenH) {
+    private void updateSheet(Rect sheet, int screenH, Rect captionArea) {
         long now = System.currentTimeMillis();
+        if (sheet == null && now < instantUntil) return; // tapped Comments; the sheet is on its way
         if (sheet == null) {
             // Allow one missed scan (the sheet can blink out of the tree while it animates).
             if (sheetState != SHEET_NONE && ++sheetMissing >= 2) closeSheet(true);
@@ -658,10 +711,15 @@ public class SpoilerShieldService extends AccessibilityService {
             return;
         }
 
+        // The sheet's real top edge: include its header (the comment count, the close button).
+        int sheetTop = visualSheetTop(sheet);
         // While the sheet is still sliding into place, reach a little higher so nothing peeks out.
-        boolean moving = lastSheetTop >= 0 && Math.abs(sheet.top - lastSheetTop) > dp(2);
-        lastSheetTop = sheet.top;
-        int top = Math.max(0, sheet.top - (moving ? dp(72) : 0));
+        boolean moving = lastSheetTop >= 0 && Math.abs(sheetTop - lastSheetTop) > dp(2);
+        lastSheetTop = sheetTop;
+        int top = Math.max(0, sheetTop - (moving ? dp(72) : 0));
+        // One box: if the caption above is covered too, the sheet cover reaches up over it.
+        if (captionArea != null) top = Math.min(top, captionArea.top);
+        removeCaptionPanels();
         if (moving) handler.postDelayed(this::scheduleScan, 40);
 
         if (sheetCover == null) {
@@ -679,6 +737,33 @@ public class SpoilerShieldService extends AccessibilityService {
             safeUpdate(sheetCover, sheetLp);
         }
         if (shownState != sheetState) showSheetState();
+    }
+
+    /** Top of the sheet including its header row (comment count, close button). */
+    private int visualSheetTop(Rect sheet) {
+        int top = sheet.top - dp(16);
+        int screenW = getResources().getDisplayMetrics().widthPixels;
+        for (Item it : items) {
+            if (it.bounds.bottom > sheet.top + dp(8) || it.bounds.top < sheet.top - dp(190)) continue;
+            String t = it.text.trim();
+            boolean header = (t.length() <= 40 && COMMENTS_HEADER.matcher(t).matches())
+                    || t.equalsIgnoreCase("close") || it.bounds.width() >= screenW * 8 / 10;
+            if (header) top = Math.min(top, it.bounds.top - dp(20));
+        }
+        return Math.max(top, 0);
+    }
+
+    /** Remove caption covers (the sheet cover has taken their place). */
+    private void removeCaptionPanels() {
+        Iterator<Map.Entry<String, View>> it = covers.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<String, View> e = it.next();
+            if (!e.getKey().startsWith("cap:")) continue;
+            safeRemove(e.getValue());
+            coverParams.remove(e.getKey());
+            coverLayouts.remove(e.getKey());
+            it.remove();
+        }
     }
 
     private void buildSheetCover() {
@@ -754,6 +839,7 @@ public class SpoilerShieldService extends AccessibilityService {
         shownState = SHEET_NONE;
         sheetMissing = 0;
         lastSheetTop = -1;
+        instantUntil = 0;
     }
 
     // ---------- Caption and tile panels ----------
