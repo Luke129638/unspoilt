@@ -10,6 +10,11 @@ Hides film spoilers on YouTube and TikTok, with a version for every device.
 | Android overlay app | Inside the real TikTok and YouTube apps | `android/` | APK built by GitHub Actions |
 | Phone browser, no install | Any phone browser, including iPhone Safari and Android Chrome | `web-version/` | `dist/phone-browser/install.html` |
 
+**Where each one shines:** the Android app is the only way to cover spoilers *inside* the
+TikTok and YouTube apps (Bunker mode is its headline). The browser extension has the most
+precise filter: comments stay invisible until checked, so nothing leaks. On iPhone, only Safari
+can be covered; Apple doesn't allow covering other apps. See `store/LISTINGS.md` for wording.
+
 All three browser stores use the **same extension code**. The phone-browser version is built
 from it too, so a fix in `extension/` reaches all of them.
 
@@ -37,9 +42,10 @@ Pricing plan: **£3/month** subscription, or **£5 for a single month**.
    Apple Developer Program (for Safari), Google Play Console (for Android).
 
 ## Tested
-- Extension: 54 automated checks on mock YouTube/TikTok pages, run as Chrome, Safari and Firefox.
+- Extension: 67 automated checks on mock YouTube/TikTok pages, run as Chrome, Safari and Firefox,
+  including the leak-proof guard (no comment visible before it's checked). In `tests/`; GitHub runs them on every push.
 - Phone-browser version: 11 checks, including pages with no extension APIs.
-- Android: compiles against stand-ins for Android's classes; 9 unit tests on the matching rules.
+- Android: built by GitHub with the real Android tools on every push; 9 unit tests on the matching rules.
 - Firefox package: passes Mozilla's add-on linter with no warnings.
 - **Not yet tested on the live sites or on a real phone.** The selectors in `extension/rules.js`
   for mobile YouTube, TikTok and video tiles are the most likely to need adjusting.

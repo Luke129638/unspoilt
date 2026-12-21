@@ -1,36 +1,41 @@
+/* Unspoilt on the page: blue-black panels, periwinkle accent, pill buttons, soft blue glow. */
+
 .unspoilt-pending {
-  filter: blur(5px);
-  opacity: 0.55;
-  transition: filter 0.2s, opacity 0.2s;
+  filter: blur(6px);
+  opacity: 0.5;
 }
 
 .unspoilt-hidden {
-  filter: blur(7px);
+  filter: blur(8px);
   user-select: none;
   cursor: pointer;
 }
 
 .unspoilt-badge {
-  display: inline-block;
-  margin: 2px 0 4px;
-  padding: 3px 10px;
-  border: 1px solid #c2410c;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 6px;
+  padding: 6px 14px;
+  border: 1px solid rgba(90, 107, 255, 0.55);
   border-radius: 999px;
-  background: #fff7ed;
-  color: #9a3412;
-  font: 600 12px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: #11141d;
+  color: #f4f6fb;
+  font: 600 12.5px/1.3 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  letter-spacing: -0.005em;
+  box-shadow: 0 0 0 1px rgba(90, 107, 255, 0.12), 0 6px 18px -6px rgba(70, 85, 240, 0.7);
   cursor: pointer;
+  transition: box-shadow 0.15s, border-color 0.15s;
 }
 
 .unspoilt-badge:hover {
-  background: #ffedd5;
+  border-color: rgba(90, 107, 255, 0.9);
+  box-shadow: 0 0 0 1px rgba(90, 107, 255, 0.25), 0 8px 24px -6px rgba(70, 85, 240, 0.9);
 }
 
-html[dark] .unspoilt-badge,
-.dark .unspoilt-badge {
-  background: #431407;
-  color: #fed7aa;
-  border-color: #ea580c;
+.unspoilt-badge:focus-visible {
+  outline: 2px solid #5a6bff;
+  outline-offset: 2px;
 }
 
 /* ---------- Bunker mode: whole videos ---------- */
@@ -51,24 +56,38 @@ html[dark] .unspoilt-badge,
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 10px;
-  border-radius: 12px;
-  background: rgba(28, 25, 23, 0.6);
-  color: #fafaf9;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid rgba(90, 107, 255, 0.32);
+  background:
+    radial-gradient(120% 90% at 50% 120%, rgba(70, 85, 240, 0.55), rgba(70, 85, 240, 0.1) 55%, transparent 75%),
+    #0a0c12;
+  color: #f4f6fb;
   text-align: center;
-  font: 600 13px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 700 14px/1.3 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  letter-spacing: -0.01em;
   cursor: default;
 }
 
 .unspoilt-cover-why {
   font-weight: 400;
   font-size: 12px;
-  opacity: 0.8;
+  color: #9ca3b5;
 }
 
+.unspoilt-cover .unspoilt-badge {
+  margin-top: 4px;
+}
+
+/* The video player: square edges, full black-out with the glow rising from the bottom. */
 .unspoilt-covered-player > .unspoilt-cover {
-  background: #1c1917;
   border-radius: 0;
-  font-size: 16px;
+  border: 0;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  background:
+    radial-gradient(90% 70% at 50% 115%, rgba(70, 85, 240, 0.6), rgba(70, 85, 240, 0.12) 55%, transparent 75%),
+    #0a0c12;
 }

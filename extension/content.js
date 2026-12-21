@@ -1,5 +1,8 @@
 // Runs on YouTube and TikTok pages.
-// - Comments: blurs the ones that would spoil a film on the user's watchlist.
+// - Comments: leak-proof. A style rule added before the page draws anything keeps every
+//   comment invisible until it has been checked; clean ones are switched on, spoilers
+//   stay blurred behind a "Spoiler hidden" button. Checks run before the next frame is
+//   drawn, so an unchecked comment is never on screen, not even for one frame.
 // - Bunker mode: also covers whole videos, Shorts and TikToks about those films
 //   or their franchise, covers the player on related videos, and hides every
 //   comment under them.
@@ -14,6 +17,18 @@
   const entry = Object.entries(RULES).find(([, r]) => r.match.test(location.hostname));
   if (!entry) return;
   const [siteName, rule] = entry;
+
+  // ---------- The guard: hide every comment until it's checked ----------
+  // Added at document_start, before the site draws a single comment.
+  const root = document.documentElement;
+  const guard = document.createElement("style");
+  guard.setAttribute("data-unspoilt-guard", "");
+  guard.textContent = rule.text.map((sel) =>
+    `html:not(.unspoilt-off) ${sel}:not([data-unspoilt-clear]) { visibility: hidden !important; }\n` +
+    `html:not(.unspoilt-off) ${sel}.unspoilt-hidden { visibility: visible !important; filter: blur(8px) !important; user-select: none !important; }`
+  ).join("\n");
+  (document.head || root).appendChild(guard);
+  const setOff = (off) => root.classList.toggle("unspoilt-off", off);
 
   const BATCH_SIZE = 25;
   let settings = { ...DEFAULTS };
@@ -173,12 +188,14 @@
   // ---------- Comments ----------
 
   function clearMarks(el) {
+    el.removeAttribute("data-unspoilt-clear"); // invisible again until checked
     el.classList.remove("unspoilt-pending", "unspoilt-hidden", "unspoilt-revealed");
     const badge = el.previousElementSibling;
     if (badge && badge.hasAttribute("data-unspoilt-badge")) badge.remove();
   }
 
   function reveal(el) {
+    el.setAttribute("data-unspoilt-clear", "");
     el.classList.remove("unspoilt-hidden", "unspoilt-pending");
     el.classList.add("unspoilt-revealed");
     const badge = el.previousElementSibling;
@@ -187,7 +204,10 @@
 
   function apply(el, verdict) {
     el.classList.remove("unspoilt-pending");
-    if (!verdict.spoiler || el.classList.contains("unspoilt-revealed")) return;
+    if (!verdict.spoiler || el.classList.contains("unspoilt-revealed")) {
+      el.setAttribute("data-unspoilt-clear", ""); // checked and clean: show it
+      return;
+    }
     el.classList.add("unspoilt-hidden");
     stats.hidden++;
 
@@ -261,6 +281,7 @@
   let lastScanAt = 0;
   function scan() {
     lastScanAt = Date.now();
+    setOff(!settings.enabled || !settings.watchlist.length);
     if (!settings.enabled || !settings.watchlist.length) return;
     if (settings.bunker) {
       scanPlayer();
@@ -272,6 +293,23 @@
   function scheduleScan() {
     clearTimeout(scanTimer);
     scanTimer = setTimeout(scan, 250);
+  }
+
+  // Comments are checked in the next animation frame: after the site adds them,
+  // before the browser draws them.
+  let frameQueued = false;
+  const nextFrame = self.requestAnimationFrame ? (cb) => self.requestAnimationFrame(cb) : (cb) => setTimeout(cb, 16);
+  function scanCommentsBeforePaint() {
+    if (frameQueued) return;
+    frameQueued = true;
+    nextFrame(() => {
+      frameQueued = false;
+      if (settings.enabled && settings.watchlist.length) scanComments();
+    });
+  }
+  function onMutations() {
+    scanCommentsBeforePaint();
+    scheduleScan(); // videos, tiles and the player (Bunker mode)
   }
 
   function scheduleFlush() {
@@ -316,6 +354,7 @@
     document.querySelectorAll("[data-unspoilt-badge]").forEach((b) => b.remove());
     document.querySelectorAll("[data-unspoilt-text]").forEach((el) => {
       el.classList.remove("unspoilt-pending", "unspoilt-hidden", "unspoilt-revealed");
+      el.removeAttribute("data-unspoilt-clear");
       delete el.dataset.unspoiltText;
     });
     document.querySelectorAll("[data-unspoilt-item]").forEach((el) => {
@@ -349,7 +388,7 @@
   api.storage.local.get(DEFAULTS).then((s) => {
     settings = s;
     scan();
-    new MutationObserver(scheduleScan).observe(document.documentElement, {
+    new MutationObserver(onMutations).observe(document.documentElement, {
       childList: true,
       subtree: true,
       characterData: true

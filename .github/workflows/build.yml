@@ -54,6 +54,11 @@ jobs:
           node-version: "22"
       - name: Build all browser packages
         run: bash tools/build_all.sh
+      - name: Test the extension and phone-browser version
+        working-directory: tests
+        run: |
+          npm install --no-audit --no-fund
+          npm test
       - uses: actions/upload-artifact@v4
         with:
           name: unspoilt-browser-packages

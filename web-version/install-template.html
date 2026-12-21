@@ -6,23 +6,28 @@
 <title>Unspoilt for any phone browser</title>
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1c1917; background: #fafaf9; }
-  main { max-width: 620px; margin: 0 auto; padding: 28px 20px 60px; }
-  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 8px; }
-  h2 { font-size: 19px; margin: 32px 0 8px; }
-  .lead { color: #57534e; margin: 0 0 20px; }
-  .card { background: #fff; border: 1px solid #e7e5e4; border-radius: 14px; padding: 16px 18px; }
-  button.copy { width: 100%; padding: 14px; border: 0; border-radius: 10px; background: #c2410c; color: #fff; font: 700 17px system-ui, sans-serif; cursor: pointer; }
-  button.copy.done { background: #15803d; }
-  ol { padding-left: 22px; margin: 6px 0 0; }
-  li { margin: 6px 0; }
-  .tabs { display: flex; gap: 8px; margin: 24px 0 0; }
-  .tabs button { flex: 1; padding: 10px; border: 1px solid #d6d3d1; border-radius: 10px; background: #fff; font: 600 15px system-ui, sans-serif; cursor: pointer; }
-  .tabs button[aria-selected="true"] { background: #1c1917; color: #fff; border-color: #1c1917; }
+  body { margin: 0; font: 16px/1.6 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #f4f6fb;
+    background: radial-gradient(120% 60% at 50% 105%, rgba(70,85,240,.45), rgba(70,85,240,.08) 55%, transparent 75%) fixed, #0a0c12; min-height: 100vh; }
+  main { max-width: 620px; margin: 0 auto; padding: 36px 20px 72px; }
+  h1 { font-size: 34px; line-height: 1.08; font-weight: 800; letter-spacing: -0.03em; margin: 0 0 12px; }
+  h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; margin: 34px 0 8px; }
+  .lead { color: #9ca3b5; margin: 0 0 24px; }
+  .card { background: radial-gradient(130% 90% at 50% 125%, rgba(70,85,240,.3), transparent 70%), #11141d;
+    border: 1px solid rgba(90,107,255,.32); border-radius: 20px; padding: 18px; }
+  button.copy { width: 100%; padding: 15px; border: 0; border-radius: 999px; background: #5a6bff; color: #080a14;
+    font: 600 17px Inter, system-ui, sans-serif; cursor: pointer; box-shadow: 0 10px 28px -10px rgba(70,85,240,.95); }
+  button.copy.done { background: #4ade80; }
+  ol, ul { padding-left: 22px; margin: 6px 0 0; color: #d7dbe6; }
+  li { margin: 7px 0; }
+  .tabs { display: flex; gap: 8px; margin: 26px 0 0; padding: 4px; border: 1px solid rgba(244,246,251,.12); border-radius: 999px; background: #11141d; }
+  .tabs button { flex: 1; padding: 9px; border: 0; border-radius: 999px; background: transparent; color: #9ca3b5; font: 600 15px Inter, system-ui, sans-serif; cursor: pointer; }
+  .tabs button[aria-selected="true"] { background: #5a6bff; color: #080a14; }
   .pane[hidden] { display: none; }
-  .drag { display: inline-block; padding: 10px 16px; border-radius: 10px; background: #c2410c; color: #fff; font-weight: 700; text-decoration: none; }
-  .note { font-size: 14px; color: #57534e; }
-  kbd { font: 600 14px system-ui, sans-serif; background: #f5f5f4; border: 1px solid #d6d3d1; border-radius: 5px; padding: 0 5px; }
+  .drag { display: inline-block; padding: 11px 20px; border-radius: 999px; background: #5a6bff; color: #080a14; font-weight: 600; text-decoration: none; }
+  .note { font-size: 14px; color: #9ca3b5; }
+  kbd { font: 600 14px Inter, system-ui, sans-serif; background: #11141d; border: 1px solid rgba(244,246,251,.18); border-radius: 6px; padding: 0 6px; color: #f4f6fb; }
+  strong { color: #f4f6fb; }
+  button:focus-visible, a:focus-visible { outline: 2px solid #f4f6fb; outline-offset: 2px; }
 </style>
 </head>
 <body>
@@ -72,8 +77,8 @@
 
   <h2>Using it</h2>
   <ul>
-    <li>Spoiler comments get blurred with an orange <strong>Spoiler hidden</strong> button. Tap it to read one anyway.</li>
-    <li>Tap the orange <strong>U</strong> button to add films, edit the blocked words or turn on <strong>Bunker mode</strong>, which hides whole videos about the film and its franchise.</li>
+    <li>Spoiler comments get blurred behind a glowing <strong>Spoiler hidden</strong> button. Tap it to read one anyway.</li>
+    <li>Tap the round <strong>U</strong> button to add films, edit the blocked words or turn on <strong>Bunker mode</strong>, which hides whole videos about the film and its franchise.</li>
     <li>Run Unspoilt again each time you open YouTube or TikTok in a new tab.</li>
   </ul>
   <p class="note">This version uses keyword filtering, which runs on your phone, so nothing is sent anywhere. AI filtering, which understands context, comes with Unspoilt Pro in the extension and Android app.</p>

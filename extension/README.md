@@ -30,7 +30,9 @@ See `SAFARI-SETUP.md` next to this folder.
   - covers the player when you open a related video
   - hides every comment under a related video
 
-Hidden comments show an orange "Spoiler hidden — show" button. Click it, or the blurred text, to read the comment.
+Comments are leak-proof: each one stays invisible until it has been checked (usually within one frame),
+so a spoiler is never on screen even for a moment. Hidden comments show a glowing "Spoiler hidden — show"
+button. Click it, or the blurred text, to read the comment.
 
 ## Updating from v0.1
 Replace the old `unspoilt` folder with this one, then click the reload arrow on the extension in

@@ -1,0 +1,11 @@
+{
+  "name": "unspoilt-tests",
+  "private": true,
+  "description": "Automated checks for the browser extension and phone-browser version (run after tools/build_all.sh).",
+  "scripts": {
+    "test": "node extension.test.js && FIREFOX=1 node extension.test.js && node phone-browser.test.js && node popup.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "^24.0.0"
+  }
+}

@@ -8,6 +8,22 @@ Pricing on your website: **£3/month subscription** or **£5 for a single month*
 
 ---
 
+## Which version does what (use this on the website and in every listing)
+
+Each platform gets the version that works best on it. Only promise what each one really does.
+
+| Device | Version | What it does | Honest limits |
+|---|---|---|---|
+| Android phone | **Unspoilt app** | Works *inside* the TikTok and YouTube apps. Bunker mode blacks out any video about the film, mutes it, and covers every comment section. Filter mode covers captions and comment sections that contain spoilers. | Filter mode reacts to what's on screen, so a fast scroll can very occasionally show a comment for a split second. Bunker mode doesn't have this problem. |
+| Computer (Chrome, Edge, Opera, Brave, Firefox) | **Browser extension** | The most precise filter: every comment stays invisible until it has been checked, so spoilers are never shown, not even for a moment. Bunker mode covers videos and players. | Websites only: youtube.com and tiktok.com. |
+| iPhone / iPad / Mac | **Safari extension** | The same leak-proof filter on youtube.com and tiktok.com in Safari. | Apple doesn't allow any app to cover parts of other apps, so **nothing can filter inside the TikTok or YouTube apps on iPhone**. Say this clearly. |
+| Any phone, no install | **Phone-browser version** | Keyword filter and Bunker mode on the websites, from a bookmark. | Has to be tapped again in each new tab. |
+
+**Suggested website line for iPhone users:**
+> On iPhone, Unspoilt works in Safari. Apple doesn't let any app reach inside the TikTok or YouTube apps, so for full TikTok protection you'll need Android.
+
+---
+
 ## Shared text
 
 **Name:** Unspoilt: Spoiler Blocker for YouTube & TikTok
@@ -19,7 +35,7 @@ Pricing on your website: **£3/month subscription** or **£5 for a single month*
 
 > Haven't seen it yet? Unspoilt keeps it that way.
 >
-> Add the films you haven't watched and Unspoilt blurs comments that mention them on YouTube and TikTok: characters, cast, plot talk and hashtags. Tap a blurred comment to read it anyway.
+> Add the films you haven't watched and Unspoilt checks every comment on YouTube and TikTok before you can see it. Comments that mention the film (characters, cast, plot talk, hashtags) stay blurred. Tap one to read it anyway.
 >
 > **Bunker mode.** For the films you really can't risk. Bunker mode hides whole videos, Shorts and feed videos about the film and its franchise, covers the player if you open one, and hides every comment underneath.
 >
