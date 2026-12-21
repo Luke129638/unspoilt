@@ -4,7 +4,6 @@ import android.accessibilityservice.AccessibilityService;
 import android.content.SharedPreferences;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
-import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.Handler;
@@ -37,10 +36,10 @@ import java.util.regex.Pattern;
  * mentions a film on the watchlist. Everything happens on the phone: no screen text
  * is stored or sent anywhere.
  *
- * Covers are always large panels, never small boxes:
- *  - Comments: the whole comments sheet, from its top edge to the bottom of the screen,
- *    whenever the video is about a film on the list or any comment mentions one.
- *    In Bunker mode every comments sheet is covered.
+ *  - Comments: the comments sheet is found by its "Add comment" box. It is covered in the
+ *    first frame it appears, the cover follows the sheet as it slides, and then:
+ *      normal mode: stays only if a comment mentions a film ("contains spoilers");
+ *      Bunker mode: always stays ("may contain spoilers").
  *  - Captions: from the top of the caption down past the search bar, stopping above the
  *    app's bottom menu and leaving the like/comment/share buttons usable.
  *  - Feeds and search results: the whole video tile.
@@ -52,23 +51,26 @@ public class SpoilerShieldService extends AccessibilityService {
     static final Set<String> TARGET_APPS = new HashSet<>(Arrays.asList(
             "com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.google.android.youtube"));
 
+    /** The comment box at the edge of a comments sheet: "Add comment...", "Add a comment...". */
+    private static final Pattern COMMENT_INPUT = Pattern.compile(
+            "(?i)^\\s*((add|leave|write|post)( a)? (comment|reply)|comment\\s*(\\.\\.\\.|\u2026)).*");
     /** Headers above a comments list: "Comments", "1,234 comments", "12.5K comments". */
     private static final Pattern COMMENTS_HEADER = Pattern.compile(
             "^\\s*([\\d.,]+\\s*[kKmM]?\\s+)?comments?\\b.*", Pattern.CASE_INSENSITIVE);
     /** Text that only appears on comment rows: "Reply", "View 12 replies", "3 replies". */
     private static final Pattern REPLY_MARKER = Pattern.compile(
             "^\\s*(reply|replies|view( \\d+)? (more )?repl(y|ies)|[\\d.,]+[kKmM]? repl(y|ies))\\s*$", Pattern.CASE_INSENSITIVE);
-
-    /** Scan at most this often. A throttle, not a debounce: TikTok changes the screen
-     *  constantly while a video plays, and a debounce would keep postponing the scan. */
-    private static final long SCAN_INTERVAL_MS = 60;
-    private static final int MAX_NODES = 4000;
     /** Words on the app's bottom menu (TikTok and YouTube). */
     private static final Set<String> NAV_WORDS = new HashSet<>(Arrays.asList(
             "home", "friends", "inbox", "profile", "shop", "discover", "shorts", "subscriptions", "you", "create"));
     /** Buttons in the column on the right of a full-screen video. */
     private static final Pattern ACTION_BUTTON = Pattern.compile(
             "(?i).*\\b(like|likes|comment|comments|share|favou?rite|save|remix|dislike)\\b.*");
+
+    /** Scan at most this often. A throttle, not a debounce: TikTok changes the screen
+     *  constantly while a video plays, and a debounce would keep postponing the scan. */
+    private static final long SCAN_INTERVAL_MS = 50;
+    private static final int MAX_NODES = 4000;
     private static final int MAX_COVERS = 12;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -80,19 +82,32 @@ public class SpoilerShieldService extends AccessibilityService {
         scan();
     };
 
-    // Panels over comments, captions and tiles.
-    private static final int KIND_LIST = 0;
-    private static final int KIND_MOVING = 1;
-    private static final int KIND_CHECKING = 2;
+    // Panels over captions and tiles.
     private final Map<String, View> covers = new HashMap<>();
     private final Map<String, WindowManager.LayoutParams> coverParams = new HashMap<>();
-    private final Map<String, Integer> coverKinds = new HashMap<>();
     private final Set<String> revealed = new HashSet<>();
-    private final Map<String, String> flaggedLists = new HashMap<>(); // comments list key -> film
-    private final Set<String> maybeLists = new HashSet<>();            // flagged by Bunker mode, not by a match
-    private final Map<String, Long> checkingLists = new HashMap<>();   // just opened, comments not checked yet
+
+    // The comments-sheet cover: one window, kept and moved, never rebuilt while the sheet is open.
+    private static final int SHEET_NONE = 0;
+    private static final int SHEET_CHECKING = 1;  // just opened, comments not checked yet
+    private static final int SHEET_KNOWN = 2;     // a comment mentions a film
+    private static final int SHEET_MAYBE = 3;     // Bunker mode: always covered
+    private static final int SHEET_CLEAR = 4;     // checked, nothing found
+    private static final int SHEET_REVEALED = 5;  // user tapped "Show anyway"
     private static final long CHECKING_MAX_MS = 2000;
-    private static final int LOADED_COMMENTS = 3;
+    private static final int LOADED_ITEMS = 4;
+    private int sheetState = SHEET_NONE;
+    private int shownState = SHEET_NONE;
+    private long sheetSince = 0;
+    private int sheetMissing = 0;
+    private String sheetFilm = "";
+    private int lastSheetTop = -1;
+    private LinearLayout sheetCover;
+    private WindowManager.LayoutParams sheetLp;
+    private LinearLayout sheetContent;
+    private TextView sheetTitle;
+    private TextView sheetSub;
+    private Button sheetShow;
 
     private WindowManager windowManager;
     private Prefs prefs;
@@ -100,7 +115,7 @@ public class SpoilerShieldService extends AccessibilityService {
     private boolean enabled = true;
     private boolean bunker = false;
 
-    // Bunker mode: a backdrop that hides the video but lets swipes through, and a card with the buttons.
+    // Bunker mode: a backdrop that hides the video but lets swipes through, and a "Show anyway" button.
     private View bunkerBackdrop;
     private View bunkerCard;
     private TextView bunkerMessage;
@@ -114,12 +129,12 @@ public class SpoilerShieldService extends AccessibilityService {
     private long holdCoverUntil = 0;
     private long lastBunkerMatchAt = 0;
     private static final long KEEP_AFTER_MATCH_MS = 350;
+    private static final long HOLD_AFTER_SWIPE_MS = 300;
 
     // Verdicts already worked out for a piece of text (cleared when settings change).
     private static final SpoilerMatcher.Verdict NONE = new SpoilerMatcher.Verdict("", "");
     private final Map<String, SpoilerMatcher.Verdict> normalCache = new HashMap<>();
     private final Map<String, SpoilerMatcher.Verdict> broadCache = new HashMap<>();
-    private static final long HOLD_AFTER_SWIPE_MS = 300;
 
     // The film the current video is about (from its caption/title), remembered while
     // the comments sheet hides the caption.
@@ -130,9 +145,6 @@ public class SpoilerShieldService extends AccessibilityService {
         normalCache.clear();
         broadCache.clear();
         revealed.clear();
-        flaggedLists.clear();
-        maybeLists.clear();
-        checkingLists.clear();
         removeAllCovers();
         scheduleScan();
     };
@@ -238,14 +250,21 @@ public class SpoilerShieldService extends AccessibilityService {
     private final List<String> offscreenTexts = new ArrayList<>();
     private final Map<String, ListInfo> lists = new HashMap<>();
     private final Set<String> listsWithReplies = new HashSet<>();
+    private final List<Rect> wideBoxes = new ArrayList<>();
+    private Rect commentInput;
 
     private void collect(AccessibilityNodeInfo root) {
         items.clear();
         offscreenTexts.clear();
         lists.clear();
         listsWithReplies.clear();
+        wideBoxes.clear();
+        commentInput = null;
+        DisplayMetrics dm = getResources().getDisplayMetrics();
         int blockLimit = screenArea() * 35 / 100;
         int fullScreenish = screenArea() * 6 / 10;
+        int wide = dm.widthPixels * 9 / 10;
+        int tallEnough = dp(220);
 
         ArrayDeque<Frame> stack = new ArrayDeque<>();
         stack.push(new Frame(root, null, null, null));
@@ -259,6 +278,7 @@ public class SpoilerShieldService extends AccessibilityService {
             Rect r = new Rect();
             node.getBoundsInScreen(r);
             int area = r.width() * r.height();
+            if (r.width() >= wide && r.height() >= tallEnough && wideBoxes.size() < 300) wideBoxes.add(r);
 
             // The first (largest) container under 35% of the screen is the "block" a caption lives in.
             Rect block = f.block;
@@ -273,6 +293,11 @@ public class SpoilerShieldService extends AccessibilityService {
 
             CharSequence text = node.getText();
             if (text == null || text.length() < 4) text = node.getContentDescription();
+            CharSequence hint = Build.VERSION.SDK_INT >= 26 ? node.getHintText() : null;
+            if (area > 0 && ((text != null && COMMENT_INPUT.matcher(text).matches())
+                    || (hint != null && COMMENT_INPUT.matcher(hint).matches()))) {
+                if (commentInput == null || r.top > commentInput.top) commentInput = r;
+            }
             if (text != null && !node.isEditable() && area > 0) {
                 String s = text.toString();
                 if (f.list != null && REPLY_MARKER.matcher(s).matches()) listsWithReplies.add(f.list.key);
@@ -345,6 +370,52 @@ public class SpoilerShieldService extends AccessibilityService {
         }
     }
 
+    // ---------- Finding the comments sheet ----------
+
+    /**
+     * The comments sheet, from its top edge to the bottom of the screen, or null if none is open.
+     * First choice: the tightest full-width box that holds both the "Add comment" box and a
+     * scrolling list. Fallback: a list with a "Comments" header or "Reply" buttons.
+     */
+    private Rect findSheet(int screenW, int screenH) {
+        if (commentInput != null) {
+            Rect best = null;
+            for (Rect box : wideBoxes) {
+                if (!box.contains(commentInput) || box.top < screenH * 8 / 100) continue;
+                if (!holdsList(box)) continue;
+                if (best == null || box.top > best.top) best = box;
+            }
+            if (best != null) return new Rect(0, best.top, screenW, screenH);
+            // Fallback 1: the tightest tall box (over a third of the screen) holding the comment box.
+            for (Rect box : wideBoxes) {
+                if (!box.contains(commentInput) || box.top < screenH * 8 / 100) continue;
+                if (box.height() < screenH * 35 / 100) continue;
+                if (best == null || box.top > best.top) best = box;
+            }
+            if (best != null) return new Rect(0, best.top, screenW, screenH);
+            // Fallback 2: a big scrolling list sitting just above the comment box.
+            for (ListInfo l : lists.values()) {
+                Rect b = l.bounds;
+                if (b.height() < screenH * 30 / 100 || b.top < screenH * 8 / 100) continue;
+                if (Math.abs(commentInput.top - b.bottom) > dp(96)) continue;
+                return new Rect(0, Math.max(b.top - dp(64), screenH * 8 / 100), screenW, screenH);
+            }
+        }
+        int top = Integer.MAX_VALUE;
+        for (ListInfo l : lists.values()) {
+            if (isCommentsList(l)) top = Math.min(top, commentsSheetTop(l, screenH));
+        }
+        return top == Integer.MAX_VALUE ? null : new Rect(0, top, screenW, screenH);
+    }
+
+    private boolean holdsList(Rect box) {
+        for (ListInfo l : lists.values()) {
+            Rect b = l.bounds;
+            if (b.top >= box.top && b.bottom <= box.bottom + dp(4) && b.height() >= dp(120)) return true;
+        }
+        return false;
+    }
+
     /** Is this list a comments section? Its ID, "Reply" buttons in its rows, or a "Comments" header above it. */
     private boolean isCommentsList(ListInfo list) {
         if (list.viewId.toLowerCase(Locale.ROOT).contains("comment")) return true;
@@ -359,23 +430,19 @@ public class SpoilerShieldService extends AccessibilityService {
         return false;
     }
 
-    private static final class Wanted {
-        final Rect rect;
-        final int kind;
-        final String film;
-        final boolean maybe;
-
-        Wanted(Rect rect, int kind, String film) {
-            this(rect, kind, film, false);
+    /** Top of the comments sheet: just above its header, or above the list if no header is found. */
+    private int commentsSheetTop(ListInfo list, int screenH) {
+        int top = list.bounds.top - dp(64);
+        for (Item it : items) {
+            if (it.text.length() > 40 || !COMMENTS_HEADER.matcher(it.text).matches()) continue;
+            if (it.bounds.bottom >= list.bounds.top - dp(170) && it.bounds.top <= list.bounds.top + dp(60)) {
+                top = Math.min(top, it.bounds.top - dp(16));
+            }
         }
-
-        Wanted(Rect rect, int kind, String film, boolean maybe) {
-            this.rect = rect;
-            this.kind = kind;
-            this.film = film;
-            this.maybe = maybe;
-        }
+        return Math.max(top, screenH * 12 / 100);
     }
+
+    // ---------- The main pass ----------
 
     private void scan() {
         if (windowManager == null) return;
@@ -408,6 +475,7 @@ public class SpoilerShieldService extends AccessibilityService {
                 lastBunkerMatchAt = System.currentTimeMillis();
                 showBunker(v, key, true);
                 removePanels();
+                closeSheet(false);
                 return;
             }
             // Keep the cover through a swipe, and through brief flickers while a video plays,
@@ -423,78 +491,33 @@ public class SpoilerShieldService extends AccessibilityService {
         }
         hideBunker();
 
-        flaggedLists.keySet().retainAll(lists.keySet()); // forget comment sections that closed
         int screenW = getResources().getDisplayMetrics().widthPixels;
         int screenH = getResources().getDisplayMetrics().heightPixels;
         int halfScreen = screenArea() / 2;
 
-        // Which lists on screen are comments sections?
-        List<ListInfo> commentLists = new ArrayList<>();
-        for (ListInfo l : lists.values()) if (isCommentsList(l)) commentLists.add(l);
+        Rect sheet = findSheet(screenW, screenH);
 
-        // What is the video itself about? (caption, title, hashtags: text outside the comments)
+        // What is the video itself about? (caption, title, hashtags: text above the comments)
         String filmNow = null;
         for (Item item : items) {
-            if (item.list != null && commentLists.contains(item.list)) continue;
+            if (sheet != null && item.bounds.top >= sheet.top) continue;
             SpoilerMatcher.Verdict v = bunker ? broad(item.text) : normal(item.text);
             if (v != null) {
                 filmNow = v.film;
                 break;
             }
         }
-        // While the comments sheet is open the caption may be hidden, so keep the last answer.
-        if (commentLists.isEmpty() || filmNow != null) videoFilm = filmNow;
+        if (sheet == null || filmNow != null) videoFilm = filmNow;
 
-        // Comments.
-        //  - Normal mode: cover only when a comment on screen actually mentions a film (we KNOW).
-        //  - Bunker mode: cover every comments section (it MAY contain spoilers).
-        //  - Instantly: a sheet that has just opened is covered straight away ("Checking comments")
-        //    until its comments have loaded and been checked.
-        maybeLists.retainAll(lists.keySet());
-        checkingLists.keySet().retainAll(lists.keySet());
-        long now = System.currentTimeMillis();
-        for (ListInfo l : commentLists) {
-            if (flaggedLists.containsKey(l.key) && !maybeLists.contains(l.key)) continue; // already known
-            String known = null;
-            int loaded = 0;
-            for (Item item : items) {
-                if (item.list != l) continue;
-                loaded++;
-                SpoilerMatcher.Verdict v = bunker ? broad(item.text) : normal(item.text);
-                if (v != null) {
-                    known = v.film;
-                    break;
-                }
-            }
-            if (known != null) {
-                flaggedLists.put(l.key, known);
-                maybeLists.remove(l.key);
-                checkingLists.remove(l.key);
-            } else if (bunker && !flaggedLists.containsKey(l.key)) {
-                flaggedLists.put(l.key, videoFilm != null ? videoFilm : "");
-                maybeLists.add(l.key);
-                checkingLists.remove(l.key);
-            } else if (!bunker) {
-                // Keep "checking" until the comments have loaded (or 2 seconds pass), then decide.
-                Long since = checkingLists.get(l.key);
-                if (since == null) {
-                    since = now;
-                    checkingLists.put(l.key, since);
-                }
-                if (loaded >= LOADED_COMMENTS || now - since > CHECKING_MAX_MS) {
-                    checkingLists.put(l.key, 0L); // checked: no spoilers, no cover
-                } else {
-                    handler.postDelayed(this::scheduleScan, 150); // look again as comments arrive
-                }
-            }
-        }
+        updateSheet(sheet, screenH);
 
+        // Captions and video tiles outside the comments sheet.
         int navTop = navigationTop(screenH);
         int actionsLeft = actionColumnLeft(screenW);
-
-        Map<String, Wanted> wanted = new LinkedHashMap<>();
+        Map<String, Rect> wanted = new LinkedHashMap<>();
+        Map<String, String> wantedFilm = new HashMap<>();
         for (Item item : items) {
-            if (item.list != null && commentLists.contains(item.list)) continue; // covered as a whole sheet
+            if (sheet != null && item.bounds.bottom > sheet.top) continue; // the sheet has its own cover
             SpoilerMatcher.Verdict v = bunker ? broad(item.text) : normal(item.text);
             if (v == null) continue;
 
@@ -507,57 +530,161 @@ public class SpoilerShieldService extends AccessibilityService {
                 // A caption on a full-screen video: from the caption's top, down past the
                 // search bar to the bottom menu, clear of the like/comment/share buttons.
                 Rect b = item.block != null ? item.block : item.bounds;
-                area = new Rect(0, b.top - dp(14), actionsLeft, navTop);
+                int bottom = sheet != null ? Math.min(navTop, sheet.top) : navTop;
+                area = new Rect(dp(8), b.top - dp(14), actionsLeft - dp(4), bottom);
             }
             if (area.width() <= 0 || area.height() <= 0) continue;
             String key = "m:" + area.flattenToString();
             if (!revealed.contains(key) && !wanted.containsKey(key) && wanted.size() < MAX_COVERS) {
-                wanted.put(key, new Wanted(area, KIND_MOVING, v.film));
+                wanted.put(key, area);
+                wantedFilm.put(key, v.film);
             }
         }
-        for (Map.Entry<String, String> e : flaggedLists.entrySet()) {
-            boolean maybe = maybeLists.contains(e.getKey());
-            String key = "l:" + (maybe ? "maybe:" : "known:") + e.getKey();
-            ListInfo list = lists.get(e.getKey());
-            if (list == null || revealed.contains(key)) continue;
-            // The whole sheet: from just above its "Comments" header to the bottom of the screen.
-            Rect sheet = new Rect(0, commentsSheetTop(list, screenH), screenW, screenH);
-            wanted.put(key, new Wanted(sheet, KIND_LIST, e.getValue(), maybe));
+        updatePanels(wanted, wantedFilm);
+    }
+
+    // ---------- Comments sheet cover ----------
+
+    private void updateSheet(Rect sheet, int screenH) {
+        long now = System.currentTimeMillis();
+        if (sheet == null) {
+            // Allow one missed scan (the sheet can blink out of the tree while it animates).
+            if (sheetState != SHEET_NONE && ++sheetMissing >= 2) closeSheet(true);
+            return;
         }
-        for (Map.Entry<String, Long> e : checkingLists.entrySet()) {
-            if (e.getValue() == 0L || flaggedLists.containsKey(e.getKey())) continue;
-            ListInfo list = lists.get(e.getKey());
-            if (list == null) continue;
-            Rect sheet = new Rect(0, commentsSheetTop(list, screenH), screenW, screenH);
-            wanted.put("l:checking:" + e.getKey(), new Wanted(sheet, KIND_CHECKING, ""));
+        sheetMissing = 0;
+        if (sheetState == SHEET_NONE) {
+            sheetState = bunker ? SHEET_MAYBE : SHEET_CHECKING;
+            sheetSince = now;
+            sheetFilm = videoFilm != null ? videoFilm : "";
         }
 
-        // Covers inside a covered comments section are redundant.
-        Iterator<Map.Entry<String, Wanted>> it = wanted.entrySet().iterator();
-        while (it.hasNext()) {
-            Wanted w = it.next().getValue();
-            if (w.kind != KIND_MOVING) continue;
-            for (Wanted other : wanted.values()) {
-                if (other.kind != KIND_MOVING && other.rect.contains(w.rect)) {
-                    it.remove();
+        if (sheetState != SHEET_REVEALED && sheetState != SHEET_KNOWN) {
+            int loaded = 0;
+            String known = null;
+            for (Item item : items) {
+                if (item.bounds.top < sheet.top) continue;
+                loaded++;
+                SpoilerMatcher.Verdict v = bunker ? broad(item.text) : normal(item.text);
+                if (v != null) {
+                    known = v.film;
                     break;
                 }
             }
-        }
-        updatePanels(wanted);
-    }
-
-    /** Top of the comments sheet: just above its header, or above the list if no header is found. */
-    private int commentsSheetTop(ListInfo list, int screenH) {
-        int top = list.bounds.top - dp(64);
-        for (Item it : items) {
-            if (it.text.length() > 40 || !COMMENTS_HEADER.matcher(it.text).matches()) continue;
-            if (it.bounds.bottom >= list.bounds.top - dp(170) && it.bounds.top <= list.bounds.top + dp(60)) {
-                top = Math.min(top, it.bounds.top - dp(16));
+            if (known != null) {
+                sheetState = SHEET_KNOWN;
+                sheetFilm = known;
+            } else if (sheetState == SHEET_CHECKING) {
+                if (loaded >= LOADED_ITEMS || now - sheetSince > CHECKING_MAX_MS) sheetState = SHEET_CLEAR;
+                else handler.postDelayed(this::scheduleScan, 120); // look again as comments arrive
             }
         }
-        return Math.max(top, screenH * 12 / 100);
+
+        boolean covered = sheetState == SHEET_CHECKING || sheetState == SHEET_KNOWN || sheetState == SHEET_MAYBE;
+        if (!covered) {
+            fadeOutSheet();
+            return;
+        }
+
+        // While the sheet is still sliding into place, reach a little higher so nothing peeks out.
+        boolean moving = lastSheetTop >= 0 && Math.abs(sheet.top - lastSheetTop) > dp(2);
+        lastSheetTop = sheet.top;
+        int top = Math.max(0, sheet.top - (moving ? dp(72) : 0));
+        if (moving) handler.postDelayed(this::scheduleScan, 40);
+
+        if (sheetCover == null) {
+            buildSheetCover();
+            sheetLp = overlayParams(sheet.width(), screenH - top, true);
+            sheetLp.x = 0;
+            sheetLp.y = top;
+            if (!addOverlay(sheetCover, sheetLp)) {
+                sheetCover = null;
+                return;
+            }
+        } else if (sheetLp.y != top || sheetLp.height != screenH - top) {
+            sheetLp.y = top;
+            sheetLp.height = screenH - top;
+            safeUpdate(sheetCover, sheetLp);
+        }
+        if (shownState != sheetState) showSheetState();
     }
+
+    private void buildSheetCover() {
+        sheetCover = new LinearLayout(this);
+        sheetCover.setOrientation(LinearLayout.VERTICAL);
+        sheetCover.setGravity(Gravity.CENTER);
+        sheetCover.setBackground(Style.glowPanel(this, Style.roundTop(this, 28), 1f));
+        sheetCover.setClickable(true); // nothing underneath can be tapped by accident
+        sheetCover.setPadding(dp(28), dp(28), dp(28), dp(28));
+
+        sheetContent = new LinearLayout(this);
+        sheetContent.setOrientation(LinearLayout.VERTICAL);
+        sheetContent.setGravity(Gravity.CENTER_HORIZONTAL);
+        sheetCover.addView(sheetContent);
+
+        sheetTitle = Style.title(this, "", 26);
+        sheetTitle.setGravity(Gravity.CENTER);
+        sheetContent.addView(sheetTitle);
+        sheetSub = Style.text(this, "", 16, Style.STONE, Style.regular(this));
+        sheetSub.setGravity(Gravity.CENTER);
+        sheetSub.setPadding(0, dp(10), 0, dp(24));
+        sheetContent.addView(sheetSub);
+        sheetShow = Style.secondary(this, "Show anyway", v -> {
+            sheetState = SHEET_REVEALED;
+            fadeOutSheet();
+        });
+        sheetContent.addView(sheetShow, new LinearLayout.LayoutParams(dp(190), dp(50)));
+        shownState = SHEET_NONE;
+    }
+
+    /** Swap the words in place with a short fade and rise; the opaque panel itself never blinks. */
+    private void showSheetState() {
+        shownState = sheetState;
+        if (sheetState == SHEET_CHECKING) {
+            sheetTitle.setText("Checking comments");
+            sheetTitle.setTextSize(20);
+            sheetSub.setText("Looking for spoilers\u2026");
+            sheetShow.setVisibility(View.GONE);
+        } else {
+            sheetTitle.setTextSize(26);
+            sheetTitle.setText(sheetState == SHEET_MAYBE
+                    ? "This comment section\nmay contain spoilers"
+                    : "This comment section\ncontains spoilers");
+            sheetSub.setText(sheetFilm.isEmpty() ? "Bunker mode is on" : "About " + sheetFilm);
+            sheetShow.setVisibility(View.VISIBLE);
+        }
+        sheetContent.setAlpha(0f);
+        sheetContent.setTranslationY(dp(10));
+        sheetContent.animate().alpha(1f).translationY(0).setDuration(220).start();
+    }
+
+    private void fadeOutSheet() {
+        if (sheetCover == null) return;
+        final View v = sheetCover;
+        sheetCover = null;
+        sheetLp = null;
+        shownState = SHEET_NONE;
+        v.animate().alpha(0f).setDuration(160).withEndAction(() -> safeRemove(v)).start();
+    }
+
+    /** The sheet has closed: forget it, so the next one starts fresh. */
+    private void closeSheet(boolean animate) {
+        if (sheetCover != null) {
+            if (animate) {
+                fadeOutSheet();
+            } else {
+                safeRemove(sheetCover);
+                sheetCover = null;
+                sheetLp = null;
+            }
+        }
+        sheetState = SHEET_NONE;
+        shownState = SHEET_NONE;
+        sheetMissing = 0;
+        lastSheetTop = -1;
+    }
+
+    // ---------- Caption and tile panels ----------
 
     /** Top of the app's bottom menu (Home, Friends, Inbox...), or a safe guess. */
     private int navigationTop(int screenH) {
@@ -578,8 +705,6 @@ public class SpoilerShieldService extends AccessibilityService {
         }
         return left;
     }
-
-    // ---------- Panels ----------
 
     private WindowManager.LayoutParams overlayParams(int width, int height, boolean touchable) {
         int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
@@ -605,93 +730,78 @@ public class SpoilerShieldService extends AccessibilityService {
         }
     }
 
-    private void updatePanels(Map<String, Wanted> wanted) {
+    private void updatePanels(Map<String, Rect> wanted, Map<String, String> films) {
         Iterator<Map.Entry<String, View>> it = covers.entrySet().iterator();
         while (it.hasNext()) {
             Map.Entry<String, View> e = it.next();
             if (!wanted.containsKey(e.getKey())) {
                 safeRemove(e.getValue());
                 coverParams.remove(e.getKey());
-                coverKinds.remove(e.getKey());
                 it.remove();
             }
         }
-        for (Map.Entry<String, Wanted> e : wanted.entrySet()) {
+        for (Map.Entry<String, Rect> e : wanted.entrySet()) {
             String key = e.getKey();
-            Wanted w = e.getValue();
+            Rect r = e.getValue();
             if (covers.containsKey(key)) continue;
-            WindowManager.LayoutParams lp = overlayParams(w.rect.width(), w.rect.height(), true);
-            lp.x = w.rect.left;
-            lp.y = w.rect.top;
-            View panel = makePanel(key, w);
+            WindowManager.LayoutParams lp = overlayParams(r.width(), r.height(), true);
+            lp.x = r.left;
+            lp.y = r.top;
+            View panel = makePanel(key, r, films.get(key));
             if (addOverlay(panel, lp)) {
                 covers.put(key, panel);
                 coverParams.put(key, lp);
-                coverKinds.put(key, w.kind);
             }
         }
     }
 
-    private View makePanel(final String key, Wanted w) {
+    private View makePanel(final String key, Rect r, String film) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Style.INK); // fully opaque: nothing underneath shows through
-        bg.setCornerRadius(w.kind == KIND_MOVING ? dp(4) : dp(18));
-        box.setBackground(bg);
+        box.setBackground(Style.glowPanel(this, Style.round(this, r.height() >= dp(150) ? 24 : 16), 0.8f));
         box.setClickable(true); // nothing underneath can be tapped by accident
         View.OnClickListener reveal = v -> {
             revealed.add(key);
             View cover = covers.remove(key);
             coverParams.remove(key);
-            coverKinds.remove(key);
-            if (cover != null) safeRemove(cover);
+            if (cover != null) cover.animate().alpha(0f).setDuration(160).withEndAction(() -> safeRemove(cover)).start();
         };
 
-        if (w.kind == KIND_CHECKING) {
-            // Opaque from the first frame; becomes the real cover, or disappears, once checked.
-            TextView t = Style.text(this, "Checking comments for spoilers\u2026", 16, Style.STONE, Style.regular(this));
-            t.setGravity(Gravity.CENTER);
-            box.addView(t);
-            box.setOnClickListener(null);
-            return box;
-        }
-        boolean roomy = w.rect.height() >= dp(150);
-        if (w.kind == KIND_LIST || roomy) {
-            box.setPadding(dp(28), dp(24), dp(28), dp(24));
-            String heading = w.kind != KIND_LIST ? "Spoilers ahead"
-                    : w.maybe ? "This comment section\nmay contain spoilers"
-                    : "This comment section\ncontains spoilers";
-            TextView title = Style.text(this, heading, w.kind == KIND_LIST ? 24 : 20, Style.PAPER, Style.display(this));
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setGravity(Gravity.CENTER_HORIZONTAL);
+        if (r.height() >= dp(150)) {
+            box.setPadding(dp(24), dp(20), dp(24), dp(20));
+            TextView title = Style.title(this, "Spoilers ahead", 24);
             title.setGravity(Gravity.CENTER);
-            box.addView(title);
-            String detail = w.film.isEmpty() ? "Bunker mode is on" : "about " + w.film;
-            TextView sub = Style.text(this, detail, 16, Style.STONE, Style.regular(this));
+            content.addView(title);
+            TextView sub = Style.text(this, "About " + film, 16, Style.STONE, Style.regular(this));
             sub.setGravity(Gravity.CENTER);
             sub.setPadding(0, dp(8), 0, dp(20));
-            box.addView(sub);
-            Button show = Style.secondary(this, "Show anyway", reveal);
-            box.addView(show, new LinearLayout.LayoutParams(dp(180), dp(46)));
+            content.addView(sub);
+            content.addView(Style.secondary(this, "Show anyway", reveal), new LinearLayout.LayoutParams(dp(180), dp(48)));
         } else {
-            // Short spaces (a caption, a feed tile): one line, tap anywhere to show.
-            box.setPadding(dp(20), dp(6), dp(20), dp(6));
-            TextView line = Style.text(this, "Spoiler hidden \u2014 " + w.film, 15, Style.PAPER, Style.medium(this));
+            // Short spaces (a feed tile): one line, tap anywhere to show.
+            box.setPadding(dp(18), dp(6), dp(18), dp(6));
+            TextView line = Style.text(this, "Spoiler hidden \u00B7 " + film, 15, Style.PAPER, Style.semibold(this));
             line.setGravity(Gravity.CENTER);
-            box.addView(line);
+            content.addView(line);
             TextView hint = Style.text(this, "Tap to show", 13, Style.STONE, Style.regular(this));
             hint.setGravity(Gravity.CENTER);
-            box.addView(hint);
+            content.addView(hint);
             box.setOnClickListener(reveal);
         }
+        box.addView(content);
+        content.setAlpha(0f);
+        content.animate().alpha(1f).setDuration(200).start();
         return box;
     }
 
     private void shiftMovingCovers(int dy) {
         for (Map.Entry<String, View> e : covers.entrySet()) {
-            Integer kind = coverKinds.get(e.getKey());
             WindowManager.LayoutParams lp = coverParams.get(e.getKey());
-            if (kind == null || kind != KIND_MOVING || lp == null) continue;
+            if (lp == null) continue;
             lp.y += dy;
             safeUpdate(e.getValue(), lp);
         }
@@ -701,7 +811,6 @@ public class SpoilerShieldService extends AccessibilityService {
         for (View v : covers.values()) safeRemove(v);
         covers.clear();
         coverParams.clear();
-        coverKinds.clear();
     }
 
     // ---------- Bunker mode ----------
@@ -719,22 +828,22 @@ public class SpoilerShieldService extends AccessibilityService {
         LinearLayout cover = new LinearLayout(this);
         cover.setOrientation(LinearLayout.VERTICAL);
         cover.setGravity(Gravity.CENTER);
-        cover.setBackgroundColor(Style.INK);
+        cover.setBackground(Style.glowPanel(this, null, 1.3f)); // square edges, glow from the bottom
         cover.setPadding(dp(32), dp(32), dp(32), dp(32));
 
-        TextView title = Style.text(this, "Bunker mode", 36, Style.PAPER, Style.display(this));
+        TextView title = Style.title(this, "Bunker mode", 38);
         title.setGravity(Gravity.CENTER);
         cover.addView(title);
 
         bunkerMessage = Style.text(this, "This video looks like it\u2019s about " + v.film + ".", 17, Style.STONE, Style.regular(this));
         bunkerMessage.setGravity(Gravity.CENTER);
-        bunkerMessage.setPadding(0, dp(10), 0, dp(40));
+        bunkerMessage.setPadding(0, dp(12), 0, dp(40));
         cover.addView(bunkerMessage);
 
         SwipePrompt prompt = new SwipePrompt(this);
         cover.addView(prompt, new LinearLayout.LayoutParams(dp(72), dp(150)));
 
-        TextView hint = Style.text(this, "Swipe up or down to skip", 17, Style.PAPER, Style.medium(this));
+        TextView hint = Style.text(this, "Swipe up or down to skip", 17, Style.PAPER, Style.semibold(this));
         hint.setGravity(Gravity.CENTER);
         hint.setPadding(0, dp(18), 0, 0);
         cover.addView(hint);
@@ -752,7 +861,7 @@ public class SpoilerShieldService extends AccessibilityService {
             lastBunkerMatchAt = 0;
             hideBunker();
         });
-        WindowManager.LayoutParams showLp = overlayParams(dp(180), dp(48), true);
+        WindowManager.LayoutParams showLp = overlayParams(dp(190), dp(50), true);
         showLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
         showLp.y = dp(120);
         if (addOverlay(show, showLp)) bunkerCard = show;
@@ -798,6 +907,7 @@ public class SpoilerShieldService extends AccessibilityService {
 
     private void removeAllCovers() {
         removePanels();
+        closeSheet(false);
         hideBunker();
     }
 

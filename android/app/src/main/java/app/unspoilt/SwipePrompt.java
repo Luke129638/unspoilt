@@ -56,12 +56,12 @@ final class SwipePrompt extends View {
         float travel = Style.dp(getContext(), 10);
 
         // Faint track between the arrows.
-        paint.setColor(Color.argb(56, 243, 233, 216));
+        paint.setColor(Color.argb(56, 244, 246, 251));
         paint.setStrokeWidth(Style.dp(getContext(), 2));
         canvas.drawLine(cx, h * 0.34f, cx, h * 0.66f, paint);
 
         // Arrows, brightening as they move outwards.
-        paint.setColor(Style.EMBER);
+        paint.setColor(Style.ACCENT);
         paint.setAlpha(Math.round(150 + 105 * phase));
         paint.setStrokeWidth(Style.dp(getContext(), 3.5f));
         chevron(canvas, cx, h * 0.16f - travel * phase, arm, rise, true);

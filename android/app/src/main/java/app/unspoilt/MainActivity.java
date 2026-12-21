@@ -6,9 +6,9 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
-import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -30,17 +30,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The settings screen, styled as a dark cinema: one glowing marquee title,
- * everything else quiet.
+ * The settings screen: deep blue-black, a blue glow rising from the bottom, Inter set tight,
+ * pill buttons and glowing rounded panels.
  */
 public class MainActivity extends Activity {
 
-    private static final int CARD = Color.rgb(36, 32, 30);
-    private static final int HAIRLINE = Color.argb(28, 243, 233, 216);
     private static final int GREEN = Color.rgb(74, 222, 128);
 
     private Prefs prefs;
-    private ScrollView scroll;
     private LinearLayout root;
     private int insetTop = 0;
     private int insetBottom = 0;
@@ -54,8 +51,8 @@ public class MainActivity extends Activity {
             getWindow().setNavigationBarColor(Style.INK);
         }
 
-        scroll = new ScrollView(this);
-        scroll.setBackground(cinemaBackground());
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackground(screenBackground());
         scroll.setFillViewport(true);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -78,7 +75,7 @@ public class MainActivity extends Activity {
     }
 
     private void applyPadding() {
-        root.setPadding(dp(24), insetTop + dp(56), dp(24), insetBottom + dp(40));
+        root.setPadding(dp(22), insetTop + dp(28), dp(22), insetBottom + dp(48));
     }
 
     @Override
@@ -87,111 +84,105 @@ public class MainActivity extends Activity {
         render(); // the user may be back from Settings with the service switched on
     }
 
-    /** Dark auditorium with a warm marquee glow spilling down from the top. */
-    private Drawable cinemaBackground() {
+    /** Blue-black, with a wide blue glow rising from the bottom of the screen. */
+    private Drawable screenBackground() {
         GradientDrawable base = new GradientDrawable();
         base.setColor(Style.INK);
         GradientDrawable glow = new GradientDrawable();
         glow.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        glow.setColors(new int[]{Color.argb(110, 234, 88, 12), Color.argb(30, 234, 88, 12), Color.argb(0, 234, 88, 12)});
-        glow.setGradientCenter(0.5f, 0f);
-        glow.setGradientRadius(getResources().getDisplayMetrics().widthPixels * 1.05f);
+        glow.setColors(new int[]{Color.argb(120, 70, 85, 240), Color.argb(36, 70, 85, 240), Color.argb(0, 70, 85, 240)});
+        glow.setGradientCenter(0.5f, 1.0f);
+        glow.setGradientRadius(getResources().getDisplayMetrics().widthPixels * 1.15f);
         return new LayerDrawable(new Drawable[]{base, glow});
     }
 
     private void render() {
         root.removeAllViews();
 
-        // ----- Marquee -----
-        ImageView icon = new ImageView(this);
-        icon.setImageResource(R.mipmap.ic_launcher);
-        GradientDrawable iconShape = new GradientDrawable();
-        iconShape.setColor(Style.INK);
-        iconShape.setCornerRadius(dp(18));
-        icon.setBackground(iconShape);
-        icon.setClipToOutline(true); // rounded corners, not a hard square
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(64), dp(64));
-        iconLp.bottomMargin = dp(18);
-        root.addView(icon, iconLp);
+        // ----- Header: logo mark and name -----
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(R.mipmap.ic_launcher);
+        GradientDrawable markShape = new GradientDrawable();
+        markShape.setColor(Style.INK);
+        markShape.setCornerRadius(dp(12));
+        mark.setBackground(markShape);
+        mark.setClipToOutline(true);
+        header.addView(mark, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        TextView name = Style.text(this, "Unspoilt", 22, Style.PAPER, Style.display(this));
+        name.setLetterSpacing(-0.02f);
+        name.setPadding(dp(12), 0, 0, 0);
+        header.addView(name);
+        root.addView(header);
 
-        TextView title = text("Unspoilt", 52, Style.PAPER);
-        title.setTypeface(Style.display(this));
-        title.setShadowLayer(dp(18), 0, 0, Color.argb(200, 234, 88, 12)); // marquee glow
-        title.setIncludeFontPadding(false);
-        root.addView(title);
-
-        TextView tagline = text("Keeps spoilers out of TikTok and YouTube until you\u2019ve seen the film.", 18, Style.STONE);
-        tagline.setPadding(0, dp(10), 0, dp(8));
-        root.addView(tagline);
-
-        // ----- Protection status -----
-        LinearLayout status = card();
+        // ----- Hero -----
         boolean on = isServiceOn();
-        LinearLayout stateRow = new LinearLayout(this);
-        stateRow.setOrientation(LinearLayout.HORIZONTAL);
-        stateRow.setGravity(Gravity.CENTER_VERTICAL);
-        View dot = new View(this);
-        GradientDrawable dotBg = new GradientDrawable();
-        dotBg.setShape(GradientDrawable.OVAL);
-        dotBg.setColor(on ? GREEN : Style.EMBER);
-        dot.setBackground(dotBg);
-        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(10), dp(10));
-        dotLp.rightMargin = dp(12);
-        stateRow.addView(dot, dotLp);
-        TextView state = text(on ? "Protection is on" : "Protection is off", 20, Style.PAPER);
-        state.setTypeface(Style.semibold(this));
-        stateRow.addView(state);
-        status.addView(stateRow);
+        LinearLayout pillRow = new LinearLayout(this);
+        pillRow.setGravity(Gravity.CENTER_HORIZONTAL);
+        pillRow.setPadding(0, dp(56), 0, dp(22));
+        pillRow.addView(statusPill(on));
+        root.addView(pillRow);
+
+        TextView hero = Style.title(this, "See the clips.\nSkip the spoilers.", 40);
+        hero.setGravity(Gravity.CENTER);
+        root.addView(hero);
+
+        TextView lede = Style.text(this, "Unspoilt covers spoilers inside TikTok and YouTube for the films you haven\u2019t seen yet.", 17, Style.STONE, Style.regular(this));
+        lede.setGravity(Gravity.CENTER);
+        lede.setPadding(dp(8), dp(16), dp(8), dp(28));
+        root.addView(lede);
 
         if (on) {
-            status.addView(body("Open TikTok or YouTube. Anything about your films is covered. Tap a cover to see what\u2019s underneath."));
-            status.addView(Style.secondary(this, "Accessibility settings", v -> openAccessibilitySettings()), buttonLp());
+            root.addView(Style.secondary(this, "Accessibility settings", v -> openAccessibilitySettings()), pillLp(0));
         } else {
-            status.addView(body("Unspoilt needs Android\u2019s accessibility permission to see and cover text in other apps."));
-            status.addView(Style.primary(this, "Turn on protection", v -> showDisclosure()), buttonLp());
-            TextView help = text("If Android says \u201Crestricted setting\u201D, open app info, tap \u22EE in the top corner, choose Allow restricted settings, then try again.", 14, Style.MUTED);
-            help.setPadding(0, dp(16), 0, 0);
-            status.addView(help);
-            status.addView(Style.secondary(this, "Open app info", v -> openAppInfo()), buttonLp());
+            root.addView(Style.primary(this, "Turn on protection", v -> showDisclosure()), pillLp(0));
+            TextView help = Style.text(this, "If Android says \u201Crestricted setting\u201D, open app info, tap \u22EE in the top corner, choose Allow restricted settings, then try again.", 14, Style.MUTED, Style.regular(this));
+            help.setGravity(Gravity.CENTER);
+            help.setPadding(dp(8), dp(18), dp(8), 0);
+            root.addView(help);
+            root.addView(Style.secondary(this, "Open app info", v -> openAppInfo()), pillLp(14));
         }
-        root.addView(status);
 
         // ----- Modes -----
-        LinearLayout modes = card();
+        LinearLayout modes = panel(36);
         modes.addView(toggle("Filtering", "Cover comments, captions and videos that mention your films.",
                 prefs.enabled(), checked -> prefs.setEnabled(checked)));
         View divider = new View(this);
-        divider.setBackgroundColor(HAIRLINE);
+        divider.setBackgroundColor(Style.HAIRLINE);
         LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
-        divLp.topMargin = dp(16);
-        divLp.bottomMargin = dp(16);
+        divLp.topMargin = dp(18);
+        divLp.bottomMargin = dp(18);
         modes.addView(divider, divLp);
         modes.addView(toggle("Bunker mode", "Black out every video about these films or their franchise and mute it. Swipe to skip. Every comments section is covered too.",
                 prefs.bunker(), checked -> prefs.setBunker(checked)));
         root.addView(modes);
 
         // ----- Films -----
-        TextView filmsTitle = text("Films you haven\u2019t seen", 24, Style.PAPER);
-        filmsTitle.setTypeface(Style.semibold(this));
-        filmsTitle.setPadding(0, dp(36), 0, dp(4));
+        TextView filmsTitle = Style.title(this, "Films you haven\u2019t seen", 24);
+        filmsTitle.setPadding(dp(4), dp(40), 0, dp(2));
         root.addView(filmsTitle);
 
         final List<SpoilerMatcher.Film> films = prefs.films();
         if (films.isEmpty()) {
-            root.addView(body("Add a film below to start hiding spoilers."));
+            TextView empty = Style.text(this, "Add a film below to start hiding spoilers.", 16, Style.STONE, Style.regular(this));
+            empty.setPadding(dp(4), dp(8), 0, 0);
+            root.addView(empty);
         }
         for (int i = 0; i < films.size(); i++) {
             final int index = i;
             SpoilerMatcher.Film f = films.get(i);
-            LinearLayout row = card();
-            TextView name = text(f.title, 19, Style.PAPER);
-            name.setTypeface(Style.semibold(this));
-            row.addView(name);
-            TextView count = text(f.keywords.size() + " words blocked" + (f.franchise.isEmpty() ? "" : ", plus " + f.franchise.size() + " in Bunker mode"), 15, Style.STONE);
+            LinearLayout row = panel(14);
+            TextView title = Style.text(this, f.title, 19, Style.PAPER, Style.semibold(this));
+            title.setLetterSpacing(-0.01f);
+            row.addView(title);
+            TextView count = Style.text(this, f.keywords.size() + " words blocked" + (f.franchise.isEmpty() ? "" : ", plus " + f.franchise.size() + " in Bunker mode"), 15, Style.STONE, Style.regular(this));
+            count.setPadding(0, dp(4), 0, 0);
             row.addView(count);
             LinearLayout actions = new LinearLayout(this);
             actions.setOrientation(LinearLayout.HORIZONTAL);
-            actions.setPadding(0, dp(8), 0, 0);
+            actions.setPadding(0, dp(10), 0, 0);
             actions.addView(link("Edit words", v -> editFilm(films, index)));
             actions.addView(link("Remove", v -> {
                 List<SpoilerMatcher.Film> copy = new ArrayList<>(films);
@@ -204,8 +195,8 @@ public class MainActivity extends Activity {
         }
 
         final EditText newTitle = field("Add a film, e.g. Avengers: Secret Wars");
-        LinearLayout.LayoutParams fieldLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(54));
-        fieldLp.topMargin = dp(16);
+        LinearLayout.LayoutParams fieldLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56));
+        fieldLp.topMargin = dp(18);
         root.addView(newTitle, fieldLp);
         root.addView(Style.primary(this, "Add film", v -> {
             String t = newTitle.getText().toString().trim();
@@ -221,10 +212,11 @@ public class MainActivity extends Activity {
                         .setPositiveButton("OK", null)
                         .show();
             }
-        }), buttonLp());
+        }), pillLp(12));
 
-        TextView privacy = text("Unspoilt reads text only inside TikTok and YouTube, on your phone. Nothing on your screen is stored or sent anywhere.", 14, Style.MUTED);
-        privacy.setPadding(0, dp(36), 0, 0);
+        TextView privacy = Style.text(this, "Unspoilt reads text only inside TikTok and YouTube, on your phone. Nothing on your screen is stored or sent anywhere.", 14, Style.MUTED, Style.regular(this));
+        privacy.setGravity(Gravity.CENTER);
+        privacy.setPadding(dp(8), dp(40), dp(8), 0);
         root.addView(privacy);
     }
 
@@ -265,19 +257,23 @@ public class MainActivity extends Activity {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(22), dp(8), dp(22), 0);
-        form.addView(text("Words to block, separated by commas", 14, Style.STONE));
+        form.addView(Style.text(this, "Words to block, separated by commas", 14, Style.STONE, Style.regular(this)));
         final EditText kw = field(null);
         kw.setText(SpoilerMatcher.joinForEditing(f.keywords));
         kw.setMinLines(3);
         kw.setSingleLine(false);
+        kw.setPadding(dp(16), dp(12), dp(16), dp(12));
+        roundField(kw, 18);
         form.addView(kw);
-        TextView frLabel = text("Extra words for Bunker mode", 14, Style.STONE);
+        TextView frLabel = Style.text(this, "Extra words for Bunker mode", 14, Style.STONE, Style.regular(this));
         frLabel.setPadding(0, dp(16), 0, 0);
         form.addView(frLabel);
         final EditText fr = field(null);
         fr.setText(SpoilerMatcher.joinForEditing(f.franchise));
         fr.setMinLines(2);
         fr.setSingleLine(false);
+        fr.setPadding(dp(16), dp(12), dp(16), dp(12));
+        roundField(fr, 18);
         form.addView(fr);
         ScrollView sv = new ScrollView(this);
         sv.addView(form);
@@ -302,6 +298,29 @@ public class MainActivity extends Activity {
         return new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert);
     }
 
+    /** "● Protection is on": an outlined pill, like a status badge. */
+    private View statusPill(boolean on) {
+        LinearLayout pill = new LinearLayout(this);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(dp(16), dp(9), dp(18), dp(9));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Style.CARD);
+        bg.setCornerRadius(dp(999));
+        bg.setStroke(dp(1), Color.argb(60, 244, 246, 251));
+        pill.setBackground(bg);
+        View dot = new View(this);
+        GradientDrawable dotBg = new GradientDrawable();
+        dotBg.setShape(GradientDrawable.OVAL);
+        dotBg.setColor(on ? GREEN : Style.ACCENT);
+        dot.setBackground(dotBg);
+        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(8), dp(8));
+        dotLp.rightMargin = dp(10);
+        pill.addView(dot, dotLp);
+        pill.addView(Style.text(this, on ? "Protection is on" : "Protection is off", 15, Style.PAPER, Style.medium(this)));
+        return pill;
+    }
+
     private interface OnToggle {
         void changed(boolean checked);
     }
@@ -316,37 +335,24 @@ public class MainActivity extends Activity {
         sw.setTypeface(Style.semibold(this));
         sw.setChecked(checked);
         int[][] states = {new int[]{android.R.attr.state_checked}, new int[]{}};
-        sw.setThumbTintList(new ColorStateList(states, new int[]{Style.PAPER, Style.STONE}));
-        sw.setTrackTintList(new ColorStateList(states, new int[]{Style.EMBER, Color.rgb(68, 64, 60)}));
+        sw.setThumbTintList(new ColorStateList(states, new int[]{Color.WHITE, Style.STONE}));
+        sw.setTrackTintList(new ColorStateList(states, new int[]{Style.ACCENT, Color.rgb(44, 49, 64)}));
         sw.setOnCheckedChangeListener((b, isChecked) -> onToggle.changed(isChecked));
         box.addView(sw);
-        TextView d = text(detail, 15, Style.STONE);
-        d.setPadding(0, dp(4), dp(56), 0);
+        TextView d = Style.text(this, detail, 15, Style.STONE, Style.regular(this));
+        d.setPadding(0, dp(6), dp(56), 0);
         box.addView(d);
         return box;
     }
 
-    private TextView text(String s, float sp, int color) {
-        return Style.text(this, s, sp, color, Style.regular(this));
-    }
-
-    private TextView body(String s) {
-        TextView t = text(s, 16, Style.STONE);
-        t.setPadding(0, dp(8), 0, 0);
-        return t;
-    }
-
-    private LinearLayout card() {
+    /** A rounded, glowing panel. */
+    private LinearLayout panel(int topMarginDp) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         c.setPadding(dp(20), dp(20), dp(20), dp(20));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(CARD);
-        bg.setCornerRadius(dp(20));
-        bg.setStroke(dp(1), HAIRLINE);
-        c.setBackground(bg);
+        c.setBackground(Style.glowPanel(this, Style.round(this, 24), 0.55f));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(16);
+        lp.topMargin = dp(topMarginDp);
         c.setLayoutParams(lp);
         return c;
     }
@@ -360,22 +366,26 @@ public class MainActivity extends Activity {
         e.setTypeface(Style.regular(this));
         e.setSingleLine(true);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        e.setPadding(dp(18), 0, dp(18), 0);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(CARD);
-        bg.setCornerRadius(dp(16));
-        bg.setStroke(dp(1), Color.argb(60, 243, 233, 216));
-        e.setBackground(bg);
+        e.setPadding(dp(20), 0, dp(20), 0);
+        roundField(e, 999);
         return e;
+    }
+
+    private void roundField(EditText e, int radiusDp) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Style.CARD);
+        bg.setCornerRadius(dp(radiusDp));
+        bg.setStroke(dp(1), Style.GLOW_EDGE);
+        e.setBackground(bg);
     }
 
     private Button link(String label, View.OnClickListener onClick) {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
-        b.setTextSize(16);
-        b.setTypeface(Style.medium(this));
-        b.setTextColor(Style.EMBER);
+        b.setTextSize(15);
+        b.setTypeface(Style.semibold(this));
+        b.setTextColor(Style.ACCENT);
         b.setBackgroundColor(Color.TRANSPARENT);
         b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         b.setPadding(0, 0, dp(24), 0);
@@ -385,9 +395,9 @@ public class MainActivity extends Activity {
         return b;
     }
 
-    private LinearLayout.LayoutParams buttonLp() {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(54));
-        lp.topMargin = dp(18);
+    private LinearLayout.LayoutParams pillLp(int topMarginDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56));
+        lp.topMargin = dp(topMarginDp);
         return lp;
     }
 
