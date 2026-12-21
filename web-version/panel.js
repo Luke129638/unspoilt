@@ -28,6 +28,39 @@
     head.append(close);
     panel.append(head);
 
+    // Plan: free week, beta, paid or paused, with a box for the unlock code.
+    const a = self.unspoiltAccess(s, Date.now());
+    const plan = el("div", "unspoilt-plan" + (a.kind === "paused" ? " off" : ""));
+    plan.append(el("strong", "", self.unspoiltAccessText(a)));
+    if (a.kind !== "paid") {
+      const buy = el("a", "unspoilt-btn unspoilt-buy", "Get Unspoilt · from £3");
+      buy.href = self.UNSPOILT_PLANS_URL;
+      buy.target = "_blank";
+      buy.rel = "noopener";
+      const code = el("input");
+      code.placeholder = "Unlock code, e.g. ABCD-EFGH-JKLM";
+      code.maxLength = 20;
+      const go = el("button", "unspoilt-link", "Unlock");
+      go.type = "button";
+      const msg = el("div", "unspoilt-hint", "");
+      go.addEventListener("click", async () => {
+        if (!code.value.trim()) return;
+        msg.textContent = "Checking…";
+        try {
+          const st = await api.storage.local.get(DEFAULTS);
+          const deviceId = st.deviceId || self.unspoiltRandomId();
+          const lic = await self.unspoiltCheckCode(code.value.trim(), deviceId);
+          if (!lic.active) throw new Error("That code's plan has ended.");
+          await api.storage.local.set({ license: lic, deviceId });
+          render();
+        } catch (e) {
+          msg.textContent = e.message || "Couldn't check the code. Are you online?";
+        }
+      });
+      plan.append(buy, code, go, msg);
+    }
+    panel.append(plan);
+
     const toggle = (label, key, hint) => {
       const row = el("label", "unspoilt-row");
       const box = el("input");
@@ -85,6 +118,17 @@
     panel.append(title, add);
     panel.append(el("div", "unspoilt-hint", "Settings are saved on this site in this browser. Run Unspoilt again after opening a new tab."));
   }
+
+  // Start the free week the first time Unspoilt runs here. Settings saved before payments existed = beta user.
+  (async () => {
+    let hadDataBefore = false;
+    try { hadDataBefore = !!localStorage.getItem("unspoilt-settings"); } catch (_) {}
+    const st = await api.storage.local.get(DEFAULTS);
+    const patch = self.unspoiltStartTrial(st, hadDataBefore, Date.now());
+    if (Object.keys(patch).length) await api.storage.local.set(patch);
+    const lic = await self.unspoiltRefreshLicense(Object.assign(st, patch));
+    if (lic) await api.storage.local.set({ license: lic });
+  })();
 
   fab.addEventListener("click", () => {
     panel.hidden = !panel.hidden;

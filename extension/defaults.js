@@ -63,6 +63,10 @@ self.UNSPOILT_DEFAULTS = {
   strictness: "balanced",     // "balanced" or "strict"
   hideWhileChecking: true,    // blur comments until the AI has cleared them
   bunker: false,              // Bunker mode: hide whole videos about the film or franchise
+  trialStart: null,           // when the 7-day free trial began (ms)
+  betaUser: false,            // installed before payments: free until 31 January 2027
+  license: null,              // {code, active, plan, until, checkedAt} after paying
+  deviceId: null,             // random id, so one unlock code works on up to 3 devices
   watchlist: [
     {
       title: "Avengers: Doomsday",
@@ -261,4 +265,83 @@ self.unspoiltBroadVerdict = function (text, watchlist) {
     if (hit) return { spoiler: true, film: film.title, reason: "mentions “" + hit + "”" };
   }
   return { spoiler: false };
+};
+
+
+// ---------- Free trial, beta and paid plans ----------
+// Mirrors android/.../Access.java. Tested in tests/access.test.js.
+
+self.UNSPOILT_TRIAL_DAYS = 7;
+self.UNSPOILT_BETA_UNTIL = Date.UTC(2027, 1, 1); // free for beta users until the end of 31 January 2027
+const UNSPOILT_DAY = 864e5;
+self.UNSPOILT_PLANS_URL = "https://getunspoilt.com/#plans";
+
+// What this person can use right now.
+// -> {unlocked, kind: "paid" | "beta" | "trial" | "paused", daysLeft, until}
+self.unspoiltAccess = function (s, now) {
+  const lic = s.license;
+  if (lic && lic.active && now < lic.until + 3 * UNSPOILT_DAY && now - (lic.checkedAt || 0) < 14 * UNSPOILT_DAY) {
+    return { unlocked: true, kind: "paid", plan: lic.plan, until: lic.until, daysLeft: Math.max(0, Math.ceil((lic.until - now) / UNSPOILT_DAY)) };
+  }
+  if (s.betaUser && now < self.UNSPOILT_BETA_UNTIL) {
+    return { unlocked: true, kind: "beta", until: self.UNSPOILT_BETA_UNTIL, daysLeft: Math.ceil((self.UNSPOILT_BETA_UNTIL - now) / UNSPOILT_DAY) };
+  }
+  const start = s.trialStart || now; // not recorded yet: the trial is just starting
+  const end = start + self.UNSPOILT_TRIAL_DAYS * UNSPOILT_DAY;
+  if (now < end) return { unlocked: true, kind: "trial", until: end, daysLeft: Math.ceil((end - now) / UNSPOILT_DAY) };
+  return { unlocked: false, kind: "paused", until: end, daysLeft: 0, expiredPlan: lic && lic.plan };
+};
+
+// A short line for the popup, panel and app.
+self.unspoiltAccessText = function (a) {
+  const date = (ms) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+  if (a.kind === "paid") return a.plan === "monthly" ? "Unspoilt monthly · renews " + date(a.until) : "Unspoilt one-month pass · until " + date(a.until);
+  if (a.kind === "beta") return "Beta tester · free until 31 January";
+  if (a.kind === "trial") return "Free trial · " + a.daysLeft + (a.daysLeft === 1 ? " day" : " days") + " left";
+  return "Paused · your free week is over";
+};
+
+// Records when the trial starts, and marks people who had Unspoilt before payments as beta users.
+self.unspoiltStartTrial = function (s, hadDataBefore, now) {
+  const patch = {};
+  if (!s.trialStart) {
+    patch.trialStart = now;
+    if (hadDataBefore && now < self.UNSPOILT_BETA_UNTIL) patch.betaUser = true;
+  }
+  if (!s.deviceId) patch.deviceId = self.unspoiltRandomId();
+  return patch;
+};
+
+self.unspoiltRandomId = function () {
+  const b = new Uint8Array(12);
+  (self.crypto || crypto).getRandomValues(b);
+  return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+};
+
+// The payments server's address is kept on the website, so it can move without an app update.
+let unspoiltApiBase = null;
+self.unspoiltApiBase = async function () {
+  if (unspoiltApiBase) return unspoiltApiBase;
+  const r = await fetch("https://getunspoilt.com/api.txt", { cache: "no-cache" });
+  const url = (await r.text()).trim();
+  if (!/^https:\/\/[a-z0-9.-]+(\/[a-z0-9._-]*)?$/i.test(url)) throw new Error("Payments aren't set up yet.");
+  return (unspoiltApiBase = url.replace(/\/$/, ""));
+};
+
+// Asks the payments server about an unlock code. -> license object, or throws with a message for the person.
+self.unspoiltCheckCode = async function (code, deviceId) {
+  const base = await self.unspoiltApiBase();
+  const r = await fetch(base + "/check?code=" + encodeURIComponent(code) + "&device=" + encodeURIComponent(deviceId), { cache: "no-store" });
+  const d = await r.json();
+  if (d.reason === "code") throw new Error("That code wasn't recognised. Check it and try again.");
+  if (d.reason === "devices") throw new Error("That code is already used on 3 devices.");
+  if (d.error) throw new Error(d.error);
+  return { code: String(code).toUpperCase().trim(), active: !!d.active, plan: d.plan || null, until: (d.until || 0) * 1000, checkedAt: Date.now() };
+};
+
+// Re-checks a saved code about twice a day (renewals, cancellations). Returns a new license or null.
+self.unspoiltRefreshLicense = async function (s) {
+  if (!s.license || !s.license.code || !s.deviceId) return null;
+  if (Date.now() - (s.license.checkedAt || 0) < 12 * 36e5) return null;
+  try { return await self.unspoiltCheckCode(s.license.code, s.deviceId); } catch (_) { return null; }
 };

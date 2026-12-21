@@ -83,6 +83,7 @@ public class MainActivity extends Activity {
         super.onResume();
         render(); // the user may be back from Settings with the service switched on
         refreshCatalog();
+        refreshLicense();
     }
 
     /** Blue-black, with a wide blue glow rising from the bottom of the screen. */
@@ -145,6 +146,26 @@ public class MainActivity extends Activity {
             root.addView(help);
             root.addView(Style.secondary(this, "Open app info", v -> openAppInfo()), pillLp(14));
         }
+
+        // ----- Plan: free week, beta, paid or paused -----
+        prefs.startTrial(this);
+        final Access.Result acc = prefs.access();
+        LinearLayout plan = panel(36);
+        TextView planTitle = Style.text(this, Access.text(acc), 18, "paused".equals(acc.kind) ? Style.PAPER : Style.PAPER, Style.semibold(this));
+        plan.addView(planTitle);
+        String planSub = "paused".equals(acc.kind)
+                ? "Unspoilt has stopped covering spoilers. Unlock it for \u00A35 for one month, or \u00A33 a month."
+                : "paid".equals(acc.kind) ? "Thanks for supporting Unspoilt. Your code: " + prefs.accessState().license.code
+                : "beta".equals(acc.kind) ? "Thanks for testing Unspoilt early. Plans start at \u00A33 a month."
+                : "Everything is unlocked during your free week.";
+        TextView planText = Style.text(this, planSub, 15, Style.STONE, Style.regular(this));
+        planText.setPadding(0, dp(6), 0, 0);
+        plan.addView(planText);
+        if (!"paid".equals(acc.kind)) {
+            plan.addView(Style.primary(this, "Get Unspoilt \u00B7 from \u00A33", v -> openUrl(Access.PLANS_URL)), pillLp(16));
+        }
+        plan.addView(Style.secondary(this, "paid".equals(acc.kind) ? "Use a different code" : "I have a code", v -> enterCode()), pillLp(10));
+        root.addView(plan);
 
         // ----- Modes -----
         LinearLayout modes = panel(36);
@@ -260,6 +281,71 @@ public class MainActivity extends Activity {
 
     private void openAppInfo() {
         startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
+    }
+
+    private void openUrl(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception ignored) { }
+    }
+
+    private void enterCode() {
+        final EditText input = new EditText(this);
+        input.setHint("ABCD-EFGH-JKLM");
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        input.setTextColor(Style.PAPER);
+        input.setHintTextColor(Style.MUTED);
+        LinearLayout box = new LinearLayout(this);
+        box.setPadding(dp(24), dp(8), dp(24), 0);
+        box.addView(input, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        dialog().setTitle("Enter your unlock code")
+                .setMessage("It's on the page you saw after paying. One code works on up to 3 devices.")
+                .setView(box)
+                .setPositiveButton("Unlock", (d, w) -> {
+                    final String code = input.getText().toString().trim();
+                    if (code.isEmpty()) return;
+                    final String device = prefs.deviceId();
+                    new Thread(() -> {
+                        String msg;
+                        try {
+                            Access.License lic = Access.checkCode(code, device);
+                            if (lic.active) {
+                                prefs.setLicense(lic);
+                                msg = null;
+                            } else {
+                                msg = "That code's plan has ended. Buy a new month to unlock again.";
+                            }
+                        } catch (Exception e) {
+                            msg = e.getMessage() != null ? e.getMessage() : "Couldn't check the code. Are you online?";
+                        }
+                        final String m = msg;
+                        runOnUiThread(() -> {
+                            if (isFinishing()) return;
+                            render();
+                            dialog().setTitle(m == null ? "Unlocked" : "Couldn\u2019t unlock")
+                                    .setMessage(m == null ? "Thank you for supporting Unspoilt!" : m)
+                                    .setPositiveButton("OK", null).show();
+                        });
+                    }).start();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** Re-check a saved code about twice a day, for renewals and cancellations. */
+    private void refreshLicense() {
+        final Access.State st = prefs.accessState();
+        if (st.license == null || System.currentTimeMillis() - st.license.checkedAt < 12 * 3600_000L) return;
+        final String device = prefs.deviceId();
+        new Thread(() -> {
+            try {
+                final Access.License lic = Access.checkCode(st.license.code, device);
+                runOnUiThread(() -> { prefs.setLicense(lic); if (!isFinishing()) render(); });
+            } catch (Exception ignored) {
+                // Offline: the saved code keeps working for up to 14 days.
+            }
+        }).start();
     }
 
     private void addFilm(String typed, FilmCatalog.Words found) {

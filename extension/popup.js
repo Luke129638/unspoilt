@@ -168,6 +168,39 @@ async function addFilm(title, typedWords) {
   renderWatchlist();
 }
 
+function renderPlan() {
+  const a = self.unspoiltAccess(settings, Date.now());
+  $("plan-text").textContent = self.unspoiltAccessText(a);
+  $("plan-dot").className = "plan-dot" + (a.kind === "paused" ? " off" : a.kind === "trial" && a.daysLeft <= 2 ? " warn" : "");
+  $("plan-sub").textContent = a.kind === "paused"
+    ? "Unspoilt has stopped hiding spoilers. Unlock it for £5 for one month, or £3 a month."
+    : a.kind === "paid" ? "Thanks for supporting Unspoilt. Your code: " + settings.license.code
+    : a.kind === "beta" ? "Thanks for testing Unspoilt early. Plans start at £3 a month."
+    : "Everything is unlocked during your free week.";
+  $("plan-buy").hidden = a.kind === "paid";
+  $("plan-code-btn").textContent = a.kind === "paid" ? "Use a different code" : "I have a code";
+}
+
+async function unlockWithCode(raw) {
+  const status = $("code-status");
+  status.hidden = false;
+  status.textContent = "Checking…";
+  $("code-go").disabled = true;
+  try {
+    if (!settings.deviceId) await save({ deviceId: self.unspoiltRandomId() });
+    const lic = await self.unspoiltCheckCode(raw, settings.deviceId);
+    if (!lic.active) throw new Error("That code's plan has ended. Buy a new month to unlock again.");
+    await save({ license: lic });
+    status.textContent = "Unlocked. Thank you!";
+    $("code-input").value = "";
+    renderPlan();
+  } catch (e) {
+    status.textContent = e.message || "Couldn't check the code. Are you online?";
+  } finally {
+    $("code-go").disabled = false;
+  }
+}
+
 async function init() {
   const stored = await api.storage.local.get({ ...DEFAULTS, lastError: null });
   settings = stored;
@@ -177,6 +210,12 @@ async function init() {
   $("strictness").value = settings.strictness;
   $("hideWhileChecking").checked = settings.hideWhileChecking;
   $("model").value = settings.model;
+  if (!settings.trialStart || !settings.deviceId) await save(self.unspoiltStartTrial(settings, false, Date.now()));
+  renderPlan();
+  self.unspoiltRefreshLicense(settings).then((lic) => { if (lic) save({ license: lic }).then(renderPlan); });
+  $("plan-buy").addEventListener("click", () => api.tabs.create({ url: self.UNSPOILT_PLANS_URL }));
+  $("plan-code-btn").addEventListener("click", () => { $("code-form").hidden = !$("code-form").hidden; if (!$("code-form").hidden) $("code-input").focus(); });
+  $("code-form").addEventListener("submit", (e) => { e.preventDefault(); const v = $("code-input").value.trim(); if (v) unlockWithCode(v); });
   renderWatchlist();
   self.unspoiltRefreshCatalog(settings.watchlist).then((list) => { if (list) save({ watchlist: list }).then(renderWatchlist); });
   renderMode();

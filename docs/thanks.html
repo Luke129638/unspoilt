@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Thank you · Unspoilt</title>
+<meta name="theme-color" content="#0A0C12">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0A0C12;color:#D9DDE8;font:16px/1.7 Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:40px 24px 80px}
+a{color:#8C99FF}a:hover{color:#B3BCFF}
+:focus-visible{outline:2px solid #F4F6FB;outline-offset:3px}
+h1{color:#F4F6FB;font-size:40px;font-weight:800;letter-spacing:-0.03em;line-height:1.1;margin:28px 0 12px}
+h2{color:#F4F6FB;font-size:21px;font-weight:600;letter-spacing:-0.01em;margin:32px 0 8px}
+.muted{color:#9CA3B5}
+.back{display:inline-flex;align-items:center;gap:10px;color:#F4F6FB;text-decoration:none;font-weight:800;font-size:20px}
+.card{background:#11141D;border:1px solid rgba(90,107,255,.35);border-radius:20px;padding:22px 24px;box-shadow:0 0 40px -18px rgba(70,85,240,.8)}
+.code{font:800 34px ui-monospace,Menlo,monospace;letter-spacing:.08em;color:#F4F6FB;margin:6px 0 14px;word-break:break-all}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 24px;border:0;border-radius:999px;background:#5A6BFF;color:#080A14;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
+.btn.ghost{background:#1B1F2E;color:#F4F6FB;border:1px solid rgba(140,153,255,.35)}
+input{width:100%;box-sizing:border-box;min-height:50px;border-radius:14px;border:1px solid rgba(140,153,255,.3);background:#0A0C12;color:#F4F6FB;font:inherit;padding:0 14px;text-transform:uppercase;letter-spacing:.06em}
+ol li{margin-bottom:6px}
+</style>
+</head>
+<body>
+<main>
+<a class="back" href="./">&larr; Unspoilt</a>
+
+<h1 id="h">Getting your unlock code…</h1>
+<p id="lead" class="muted">This takes a second.</p>
+<div id="got" class="card" hidden>
+  <div class="muted">Your unlock code</div>
+  <div class="code" id="code"></div>
+  <button class="btn" id="copy" type="button">Copy code</button>
+  <p class="muted" style="margin:14px 0 0;font-size:14px"><strong style="color:#F4F6FB">Screenshot or save this code.</strong> It works on up to 3 devices, and you'll need it to unlock each one. Stripe has also emailed you a receipt<span id="em"></span>.</p>
+</div>
+<div id="how" hidden>
+<h2>Unlock Unspoilt with it</h2>
+<ol>
+  <li><strong style="color:#F4F6FB">Android:</strong> open the Unspoilt app, tap <em>I have a code</em>, paste it and tap <em>Unlock</em>.</li>
+  <li><strong style="color:#F4F6FB">Computer:</strong> click the Unspoilt icon in your browser's toolbar, click <em>I have a code</em>, paste it and click <em>Unlock</em>.</li>
+  <li><strong style="color:#F4F6FB">iPhone:</strong> on YouTube or TikTok, tap your Unspoilt bookmark, tap the round <em>U</em> button, paste the code and tap <em>Unlock</em>.</li>
+</ol>
+<p class="muted">Need to cancel, change your card or get receipts? <a href="manage.html">Manage your plan</a>.</p>
+</div>
+
+</main>
+<script>
+function apiBase(){ return fetch('api.txt',{cache:'no-cache'}).then(function(r){return r.text();}).then(function(t){ t=t.trim().replace(/\/$/,''); if(!/^https:\/\/[a-z0-9.-]+$/i.test(t)) throw new Error('Payments are not set up yet.'); return t; }); }
+(function(){
+  var id = new URLSearchParams(location.search).get('session_id') || '';
+  var h = document.getElementById('h'), lead = document.getElementById('lead');
+  function fail(m){ h.textContent = 'Something went wrong'; lead.textContent = m + ' Your payment is safe: refresh this page, or contact us with your Stripe receipt and we will send your code.'; }
+  if (!/^cs_[A-Za-z0-9_]+$/.test(id)) return fail('This page needs the link from your Stripe payment.');
+  var tries = 0;
+  function go(){
+    apiBase().then(function(base){ return fetch(base + '/claim?session_id=' + encodeURIComponent(id), {cache:'no-store'}); })
+    .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, status:r.status, d:d}; }); })
+    .then(function(x){
+      if (x.status === 409 && tries++ < 5) return setTimeout(go, 2000);
+      if (!x.ok || !x.d.code) return fail(x.d.error || 'We could not find that payment.');
+      h.textContent = 'Thank you! Unspoilt is yours.';
+      lead.textContent = x.d.plan === 'monthly' ? 'Your monthly plan is active and renews automatically. Cancel any time.' : 'Your one-month pass is active for 31 days. Nothing renews.';
+      document.getElementById('code').textContent = x.d.code;
+      if (x.d.email) document.getElementById('em').textContent = ' at ' + x.d.email;
+      document.getElementById('got').hidden = false; document.getElementById('how').hidden = false;
+      var b = document.getElementById('copy');
+      b.onclick = function(){ navigator.clipboard.writeText(x.d.code).then(function(){ b.textContent = 'Copied'; }, function(){ b.textContent = 'Select and copy the code above'; }); };
+    }).catch(function(e){ fail(e.message || 'We could not reach the payment server.'); });
+  }
+  go();
+})();
+</script>
+</body>
+</html>

@@ -178,6 +178,26 @@ public class SpoilerShieldService extends AccessibilityService {
         films = prefs.films();
         enabled = prefs.enabled();
         bunker = prefs.bunker();
+        accessCheckedAt = 0;
+    }
+
+    // After the free week Unspoilt pauses until it's unlocked. Worked out at most once a minute.
+    private boolean unlocked = true;
+    private long accessCheckedAt = 0;
+    private long pausedToastAt = 0;
+
+    private boolean isUnlocked() {
+        long now = System.currentTimeMillis();
+        if (now - accessCheckedAt > 60_000) {
+            accessCheckedAt = now;
+            prefs.startTrial(this);
+            unlocked = prefs.access().unlocked;
+        }
+        if (!unlocked && now - pausedToastAt > 6 * 3600_000L) {
+            pausedToastAt = now;
+            android.widget.Toast.makeText(this, "Unspoilt is paused: your free week is over. Open Unspoilt to unlock.", android.widget.Toast.LENGTH_LONG).show();
+        }
+        return unlocked;
     }
 
     @Override
@@ -196,7 +216,7 @@ public class SpoilerShieldService extends AccessibilityService {
         }
 
         if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
-            if (bunker && armed != null) {
+            if (bunker && armed != null && unlocked) {
                 // The next video is about the film: cover now, before it slides into view,
                 // and keep covering while its caption loads. (Not muted yet: that waits until
                 // the spoiler is actually on screen.)
@@ -290,7 +310,7 @@ public class SpoilerShieldService extends AccessibilityService {
 
     /** Cover where the comments sheet is about to slide in, the moment the button is tapped. */
     private void coverSheetNow() {
-        if (!enabled || films.isEmpty() || windowManager == null || bunkerBackdrop != null) return;
+        if (!enabled || films.isEmpty() || !unlocked || windowManager == null || bunkerBackdrop != null) return;
         if (sheetCover != null || sheetState != SHEET_NONE) return; // only when no sheet is open yet
         DisplayMetrics dm = getResources().getDisplayMetrics();
         sheetState = bunker ? SHEET_MAYBE : SHEET_CHECKING;
@@ -598,7 +618,7 @@ public class SpoilerShieldService extends AccessibilityService {
 
     private void scan() {
         if (windowManager == null) return;
-        if (!enabled || films.isEmpty()) {
+        if (!enabled || films.isEmpty() || !isUnlocked()) {
             removeAllCovers();
             return;
         }

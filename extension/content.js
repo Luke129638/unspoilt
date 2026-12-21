@@ -279,10 +279,32 @@
   }
 
   let lastScanAt = 0;
+  // After the free week, Unspoilt pauses until it's unlocked, and says so once per page.
+  let pausedNoteShown = false;
+  function showPausedNote() {
+    if (pausedNoteShown || !document.body) return;
+    pausedNoteShown = true;
+    const a = document.createElement("a");
+    a.href = self.UNSPOILT_PLANS_URL;
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.className = "unspoilt-paused";
+    a.textContent = "Unspoilt is paused: your free week is over. Tap to unlock";
+    a.setAttribute("style", "position:fixed;left:16px;bottom:16px;z-index:2147483647;padding:10px 16px;border-radius:999px;background:#11141D;color:#F4F6FB;border:1px solid rgba(110,125,255,.55);box-shadow:0 0 24px -6px rgba(90,107,255,.9);font:600 13px Inter,system-ui,sans-serif;text-decoration:none");
+    document.body.appendChild(a);
+    setTimeout(() => a.remove(), 12000);
+  }
+  function isUnlocked() {
+    const ok = self.unspoiltAccess(settings, Date.now()).unlocked;
+    if (!ok && settings.enabled && settings.watchlist.length) showPausedNote();
+    return ok;
+  }
+
   function scan() {
     lastScanAt = Date.now();
-    setOff(!settings.enabled || !settings.watchlist.length);
-    if (!settings.enabled || !settings.watchlist.length) return;
+    const on = settings.enabled && settings.watchlist.length && isUnlocked();
+    setOff(!on);
+    if (!on) return;
     if (settings.bunker) {
       scanPlayer();
       scanItems();
@@ -304,7 +326,7 @@
     frameQueued = true;
     nextFrame(() => {
       frameQueued = false;
-      if (settings.enabled && settings.watchlist.length) scanComments();
+      if (settings.enabled && settings.watchlist.length && self.unspoiltAccess(settings, Date.now()).unlocked) scanComments();
     });
   }
   function onMutations() {

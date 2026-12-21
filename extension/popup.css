@@ -141,3 +141,13 @@ summary { cursor: pointer; }
 }
 .bunker-head { display: flex; align-items: center; gap: 12px; }
 .bunker-title { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: -0.02em; color: var(--text); }
+
+.plan { border-color: rgba(110, 125, 255, 0.5); box-shadow: 0 0 28px -12px rgba(90, 107, 255, 0.9); }
+.plan-row { display: flex; align-items: center; gap: 8px; }
+.plan-dot { width: 9px; height: 9px; border-radius: 50%; background: #4ADE80; box-shadow: 0 0 10px #4ADE80; flex: none; }
+.plan-dot.warn { background: #FFB547; box-shadow: 0 0 10px #FFB547; }
+.plan-dot.off { background: #FF5A5A; box-shadow: 0 0 10px #FF5A5A; }
+.plan-actions { display: flex; align-items: center; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+#code-form { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+#code-form input { flex: 1; min-width: 150px; text-transform: uppercase; letter-spacing: 0.06em; }
+#code-form .small { flex-basis: 100%; }

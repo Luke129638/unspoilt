@@ -161,7 +161,15 @@ async function upgradeWatchlist() {
   );
   await api.storage.local.set({ watchlist: upgraded });
 }
-api.runtime.onInstalled.addListener(() => { upgradeWatchlist(); });
+// Start the free trial on install. People who had Unspoilt before payments are beta users.
+async function startTrial(details) {
+  const stored = await api.storage.local.get(null);
+  const hadDataBefore = details && details.reason === "update" && Object.keys(stored).length > 0;
+  const s = await api.storage.local.get(DEFAULTS);
+  const patch = self.unspoiltStartTrial(s, hadDataBefore, Date.now());
+  if (Object.keys(patch).length) await api.storage.local.set(patch);
+}
+api.runtime.onInstalled.addListener((details) => { upgradeWatchlist(); startTrial(details); });
 
 // Exposed for the test harness only.
 self.__unspoiltBg = { parseVerdicts, systemPrompt, userPrompt, classify, suggestWords, upgradeWatchlist };

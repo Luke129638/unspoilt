@@ -25,7 +25,7 @@ const yt = (t) => `<ytd-comment-thread-renderer><ytd-comment-view-model><yt-attr
   check("Bunker setting saved in site storage", JSON.parse(w.localStorage.getItem("unspoilt-settings")).bunker === true);
   // add a film
   const panel = w.document.querySelector(".unspoilt-panel");
-  panel.querySelector("input:not([type=checkbox])").value = "The Mandalorian and Grogu";
+  panel.querySelector("input[placeholder^=\"Add a film\"]").value = "The Mandalorian and Grogu";
   [...panel.querySelectorAll("button")].find((b) => b.textContent === "Add film").click(); await sleep(100);
   const saved = JSON.parse(w.localStorage.getItem("unspoilt-settings")).watchlist;
   check("film added with franchise words", saved.length === 2 && saved[1].franchise.includes("Star Wars"));

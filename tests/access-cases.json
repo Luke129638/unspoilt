@@ -1,0 +1,144 @@
+[
+ {
+  "name": "brand new install is on trial",
+  "state": {},
+  "now": 1797897600000,
+  "kind": "trial",
+  "daysLeft": 7
+ },
+ {
+  "name": "day 6 of the trial",
+  "state": {
+   "trialStart": 1797379199000
+  },
+  "now": 1797897600000,
+  "kind": "trial",
+  "daysLeft": 1
+ },
+ {
+  "name": "after 7 days it pauses",
+  "state": {
+   "trialStart": 1797292800000
+  },
+  "now": 1797897600000,
+  "kind": "paused",
+  "daysLeft": 0
+ },
+ {
+  "name": "beta users are free until 31 January",
+  "state": {
+   "trialStart": 1795305600000,
+   "betaUser": true
+  },
+  "now": 1797897600000,
+  "kind": "beta",
+  "daysLeft": 41
+ },
+ {
+  "name": "beta ends on 1 February",
+  "state": {
+   "trialStart": 1795305600000,
+   "betaUser": true
+  },
+  "now": 1801440000000,
+  "kind": "paused",
+  "daysLeft": 0
+ },
+ {
+  "name": "paid unlocks even after the trial",
+  "state": {
+   "trialStart": 1795305600000,
+   "license": {
+    "code": "ABCD-EFGH-JKLM",
+    "active": true,
+    "plan": "monthly",
+    "until": 1798761600000,
+    "checkedAt": 1797811200000
+   }
+  },
+  "now": 1797897600000,
+  "kind": "paid",
+  "daysLeft": 10
+ },
+ {
+  "name": "paid beats beta",
+  "state": {
+   "betaUser": true,
+   "trialStart": 1797811200000,
+   "license": {
+    "code": "ABCD-EFGH-JKLM",
+    "active": true,
+    "plan": "pass",
+    "until": 1799625600000,
+    "checkedAt": 1797897600000
+   }
+  },
+  "now": 1797897600000,
+  "kind": "paid",
+  "daysLeft": 20
+ },
+ {
+  "name": "3 days' grace after the paid period",
+  "state": {
+   "trialStart": 1792713600000,
+   "license": {
+    "code": "ABCD-EFGH-JKLM",
+    "active": true,
+    "plan": "monthly",
+    "until": 1797724800000,
+    "checkedAt": 1797638400000
+   }
+  },
+  "now": 1797897600000,
+  "kind": "paid",
+  "daysLeft": 0
+ },
+ {
+  "name": "pauses once the grace is over",
+  "state": {
+   "trialStart": 1792713600000,
+   "license": {
+    "code": "ABCD-EFGH-JKLM",
+    "active": true,
+    "plan": "monthly",
+    "until": 1797552000000,
+    "checkedAt": 1797465600000
+   }
+  },
+  "now": 1797897600000,
+  "kind": "paused",
+  "daysLeft": 0
+ },
+ {
+  "name": "a code not re-checked for 14 days needs checking again",
+  "state": {
+   "trialStart": 1792713600000,
+   "license": {
+    "code": "ABCD-EFGH-JKLM",
+    "active": true,
+    "plan": "monthly",
+    "until": 1798761600000,
+    "checkedAt": 1796601600000
+   }
+  },
+  "now": 1797897600000,
+  "kind": "paused",
+  "daysLeft": 0
+ },
+ {
+  "name": "an inactive code doesn't unlock",
+  "state": {
+   "trialStart": 1792713600000,
+   "license": {
+    "code": "ABCD-EFGH-JKLM",
+    "active": false,
+    "plan": "monthly",
+    "until": 1798761600000,
+    "checkedAt": 1797897600000
+   }
+  },
+  "now": 1797897600000,
+  "kind": "paused",
+  "daysLeft": 0
+ }
+]
