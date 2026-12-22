@@ -238,6 +238,7 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) {
                     // Offline or the site is down: fall back to the built-in words.
                 }
+                FilmCatalog.countAdded(found != null ? found.id : null);
                 final FilmCatalog.Words w = found;
                 runOnUiThread(() -> addFilm(t, w));
             }).start();
@@ -245,7 +246,7 @@ public class MainActivity extends Activity {
         root.addView(addBtn, pillLp(12));
         root.addView(addStatus);
 
-        TextView privacy = Style.text(this, "Unspoilt reads text only inside TikTok and YouTube, on your phone. Nothing on your screen is stored or sent anywhere. The app only goes online to download film word lists.", 14, Style.MUTED, Style.regular(this));
+        TextView privacy = Style.text(this, "Unspoilt reads text only inside TikTok and YouTube, on your phone. Nothing on your screen is stored. When you add a film, Unspoilt counts which film it was (nothing about you).", 14, Style.MUTED, Style.regular(this));
         privacy.setGravity(Gravity.CENTER);
         privacy.setPadding(dp(8), dp(40), dp(8), 0);
         root.addView(privacy);

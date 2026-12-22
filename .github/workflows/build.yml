@@ -82,5 +82,12 @@ jobs:
         run: |
           cp dist/phone-browser/install.html Unspoilt-phone-browser-install.html
           FILES="dist/unspoilt-firefox.xpi dist/unspoilt-chrome-edge-opera.zip dist/unspoilt-safari-app-store-connect.zip Unspoilt-phone-browser-install.html tools/iphone-setup-copied.gif tools/site-visit.gif"
+          # One blank image per catalog film (plus "other"): the apps ask for it when
+          # someone adds that film, and its download count is the tally.
+          mkdir -p film-counts
+          for id in $(node -e 'for (const f of require("./docs/films/index.json").films) if (/^[a-z0-9-]{1,80}$/.test(f.id)) console.log(f.id)') other; do
+            cp tools/site-visit.gif "film-counts/film-added-$id.gif"
+          done
+          FILES="$FILES $(ls film-counts/*.gif | tr '\n' ' ')"
           gh release upload "build-${{ github.run_number }}" --clobber $FILES
           gh release upload test-build --clobber $FILES
