@@ -108,9 +108,14 @@ self.unspoiltMergeWords = function (film, extra) {
   };
 };
 
+// Drop accents and odd letter forms, so "Timothée" == "Timothee" and fancy
+// bold/full-width text matches plain words. Only Latin accent marks are
+// removed, so other scripts keep their vowel signs.
+const unspoiltFold = (s) => (s || "").normalize("NFKD").replace(/[\u0300-\u036f]+/g, "").toLowerCase();
+
 // Lower-case, and turn punctuation into spaces, so "Avengers: Doomsday",
 // "avengers doomsday" and "Spider-Man"/"spider man" all match each other.
-const unspoiltNorm = (s) => " " + (s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
+const unspoiltNorm = (s) => " " + unspoiltFold(s).replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
 
 // Film lists can hold 500 words, so each word is prepared once, not on every check.
 const unspoiltTermCache = new Map();
@@ -134,7 +139,7 @@ function unspoiltFindTerm(text, terms) {
     if (normText.includes(p.n)) return term;
     // Hashtags run words together: #AvengersDoomsday, #marvelstudios
     if (p.squashed.length >= 4 && text && text.indexOf("#") >= 0) {
-      if (!hashtags) hashtags = (text.toLowerCase().match(/#[\p{L}\p{N}_]+/gu) || []).map((t) => t.slice(1));
+      if (!hashtags) hashtags = (unspoiltFold(text).match(/#[\p{L}\p{N}_]+/gu) || []).map((t) => t.slice(1));
       if (hashtags.some((h) => h.includes(p.squashed))) return term;
     }
   }

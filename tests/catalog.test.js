@@ -32,6 +32,13 @@ const film = { title: "Dune: Part Three", keywords: [], franchise: [], auto: { i
 check("catalog words block a comment", ctx.unspoiltKeywordVerdict("Stilgar was robbed", [film]).spoiler === true);
 check("Bunker-only words don't block in normal mode", ctx.unspoiltKeywordVerdict("pass the spice rack", [film]).spoiler === false);
 check("Bunker-only words do block in Bunker mode", ctx.unspoiltBroadVerdict("the spice must flow", [film]).spoiler === true);
+// Accents don't matter: comments often drop them, and the catalog keeps them.
+const accented = { title: "Dune: Part Three", keywords: ["Timothée Chalamet", "Lea Seydoux"], franchise: [] };
+check("accent-free comment matches accented word", ctx.unspoiltKeywordVerdict("timothee chalamet interview", [accented]).spoiler === true);
+check("accented comment matches plain word", ctx.unspoiltKeywordVerdict("Léa Seydoux!", [accented]).spoiler === true);
+check("accent-free hashtag matches", ctx.unspoiltKeywordVerdict("#TimotheeChalamet", [accented]).spoiler === true);
+check("full-width text matches", ctx.unspoiltKeywordVerdict("ＴＩＭＯＴＨＥＥ ＣＨＡＬＡＭＥＴ", [accented]).spoiler === true);
+check("accents don't cause false matches", ctx.unspoiltKeywordVerdict("nice café", [accented]).spoiler === false);
 check("word count includes the catalog", ctx.unspoiltWordCount(film).normal === 2);
 
 process.exitCode = failures ? 1 : 0;

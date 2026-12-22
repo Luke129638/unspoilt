@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.text.Normalizer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -154,16 +155,25 @@ public final class SpoilerMatcher {
     private static final Pattern NON_WORD = Pattern.compile("[^\\p{L}\\p{N}]+");
     private static final Pattern HASHTAG = Pattern.compile("#[\\p{L}\\p{N}_]+");
 
+    private static final Pattern LATIN_ACCENTS = Pattern.compile("[\\u0300-\\u036f]+");
+
+    /** Drop accents and odd letter forms: "Timothée" == "Timothee". Matches defaults.js. */
+    static String fold(String s) {
+        if (s == null) return "";
+        String d = Normalizer.normalize(s, Normalizer.Form.NFKD);
+        return LATIN_ACCENTS.matcher(d).replaceAll("").toLowerCase(Locale.ROOT);
+    }
+
     /** Lower-case and turn punctuation into spaces: "Avengers: Doomsday" == "avengers doomsday". */
     static String norm(String s) {
         if (s == null) return " ";
-        return " " + NON_WORD.matcher(s.toLowerCase(Locale.ROOT)).replaceAll(" ").trim() + " ";
+        return " " + NON_WORD.matcher(fold(s)).replaceAll(" ").trim() + " ";
     }
 
     static String findTerm(String text, List<String> terms) {
         String normText = norm(text);
         List<String> hashtags = new ArrayList<>();
-        Matcher m = HASHTAG.matcher(text.toLowerCase(Locale.ROOT));
+        Matcher m = HASHTAG.matcher(fold(text));
         while (m.find()) hashtags.add(m.group().substring(1));
         for (String term : terms) {
             String normTerm = norm(term);
@@ -197,7 +207,7 @@ public final class SpoilerMatcher {
                 if (t[2].length() >= 4 && text.indexOf('#') >= 0) {
                     if (hashtags == null) {
                         hashtags = new ArrayList<>();
-                        Matcher m = HASHTAG.matcher(text.toLowerCase(Locale.ROOT));
+                        Matcher m = HASHTAG.matcher(fold(text));
                         while (m.find()) hashtags.add(m.group().substring(1));
                     }
                     for (String h : hashtags) if (h.contains(t[2])) return new Verdict(f.title, t[0]);

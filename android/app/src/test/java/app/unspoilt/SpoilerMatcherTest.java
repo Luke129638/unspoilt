@@ -16,6 +16,14 @@ public class SpoilerMatcherTest {
     @Test public void catchesTitleWithoutColon() { assertNotNull(SpoilerMatcher.check("avengers doomsday was great", films)); }
     @Test public void catchesRunTogetherHashtag() { assertNotNull(SpoilerMatcher.check("hype!! #AvengersDoomsday", films)); }
     @Test public void catchesApostrophes() { assertNotNull(SpoilerMatcher.check("RDJ's best role", films)); }
+    @Test public void ignoresAccents() {
+        List<SpoilerMatcher.Film> dune = new ArrayList<>();
+        dune.add(SpoilerMatcher.withPresets("Dune: Part Three", SpoilerMatcher.split("Timothée Chalamet, Lea Seydoux", ",")));
+        assertNotNull(SpoilerMatcher.check("timothee chalamet interview", dune));
+        assertNotNull(SpoilerMatcher.check("Léa Seydoux!", dune));
+        assertNotNull(SpoilerMatcher.check("#TimotheeChalamet", dune));
+        assertNull(SpoilerMatcher.check("nice café", dune));
+    }
     @Test public void ignoresEverydayText() { assertNull(SpoilerMatcher.check("nice video, the thing is I was late", films)); }
     @Test public void franchiseOnlyInBunker() {
         assertNull(SpoilerMatcher.check("Marvel is so back", films));
