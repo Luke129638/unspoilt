@@ -110,7 +110,8 @@ async function suggestWords(title) {
 
 async function classify({ site, context, items }) {
   const s = await api.storage.local.get(DEFAULTS);
-  if (!s.apiKey) throw new Error("No API key set");
+  // No personal key: Unspoilt's own AI check on its server.
+  if (!s.apiKey) return self.unspoiltServerClassify(s, context, items);
 
   const fingerprint = s.model + "|" + s.strictness + "|" + JSON.stringify(s.watchlist) + "|";
   const results = {};

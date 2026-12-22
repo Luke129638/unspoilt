@@ -23,7 +23,16 @@
       onChanged: { addListener: (l) => listeners.push(l) }
     },
     runtime: {
-      sendMessage: async () => ({ error: "AI filtering is part of Unspoilt Pro" }),
+      // The phone version has no background page: ask Unspoilt's AI check directly.
+      sendMessage: async (msg) => {
+        if (!msg || msg.type !== "classify") return { error: "Not available here" };
+        try {
+          const s = await self.unspoiltApi.storage.local.get(self.UNSPOILT_DEFAULTS);
+          return await self.unspoiltServerClassify(s, msg.context, msg.items);
+        } catch (e) {
+          return { error: String((e && e.message) || e) };
+        }
+      },
       onMessage: { addListener() {} }
     }
   };

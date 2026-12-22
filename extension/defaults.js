@@ -345,3 +345,33 @@ self.unspoiltRefreshLicense = async function (s) {
   if (Date.now() - (s.license.checkedAt || 0) < 12 * 36e5) return null;
   try { return await self.unspoiltCheckCode(s.license.code, s.deviceId); } catch (_) { return null; }
 };
+
+
+// ---------- AI check on Unspoilt's server ----------
+// Understands spoilers that never name anything ("the hammer guy..."). Only used for
+// comments under videos about the person's films; everything else uses the word lists.
+
+self.unspoiltJudgeFilms = function (watchlist) {
+  return (watchlist || []).slice(0, 10).map((f) => {
+    const auto = f.auto || {};
+    return { title: f.title, names: unspoiltUnique([...(f.keywords || []), ...(auto.keywords || [])]).slice(0, 60) };
+  });
+};
+
+// -> {results: {id: {spoiler, film, reason}}} or throws.
+self.unspoiltServerClassify = async function (s, context, items) {
+  const base = await self.unspoiltApiBase();
+  const films = self.unspoiltJudgeFilms(s.watchlist);
+  const about = self.unspoiltBroadVerdict(context || "", s.watchlist);
+  const film = about.spoiler ? about.film : (films[0] && films[0].title) || "";
+  const r = await fetch(base + "/judge", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ films, strict: s.strictness === "strict", context, items: items.slice(0, 40), device: s.deviceId || "unknown-device" })
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !Array.isArray(d.spoilers)) throw new Error(d.error || "AI check unavailable");
+  const results = {};
+  for (const it of items) results[it.id] = d.spoilers.includes(it.id) ? { spoiler: true, film, reason: "spoiler spotted by the AI check" } : { spoiler: false };
+  return { results };
+};

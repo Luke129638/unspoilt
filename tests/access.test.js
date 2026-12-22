@@ -21,5 +21,19 @@ check("an existing trial is never restarted", Object.keys(p).length === 0);
 p = ctx.unspoiltStartTrial({}, true, Date.UTC(2027, 1, 2));
 check("no beta for updates after 31 January", !p.betaUser);
 check("status text for the trial", ctx.unspoiltAccessText({ kind: "trial", daysLeft: 1 }) === "Free trial · 1 day left");
-process.exitCode = failures ? 1 : 0;
-console.log(failures ? failures + " FAILED" : "All access checks passed");
+(async () => {
+  const calls = [];
+  ctx.fetch = async (url, init) => {
+    calls.push({ url, init });
+    if (url.endsWith("/api.txt")) return { ok: true, text: async () => "https://pay.example\n" };
+    return { ok: true, json: async () => ({ spoilers: ["c2"] }) };
+  };
+  const s = { deviceId: "dev-aaaaaaaa", strictness: "balanced", watchlist: [{ title: "Avengers: Doomsday", keywords: ["Thor"], auto: { keywords: ["Doctor Doom"] } }] };
+  const r = await ctx.unspoiltServerClassify(s, "Avengers Doomsday reaction", [{ id: "c1", text: "loved it" }, { id: "c2", text: "the hammer guy..." }]);
+  const sent = JSON.parse(calls[1].init.body);
+  check("server AI check goes to the payments server's /judge", calls[1].url === "https://pay.example/judge");
+  check("it sends the film with its names and the device id", sent.films[0].title === "Avengers: Doomsday" && sent.films[0].names.includes("Doctor Doom") && sent.device === "dev-aaaaaaaa");
+  check("the AI's verdicts come back per comment", r.results.c2.spoiler === true && r.results.c2.film === "Avengers: Doomsday" && r.results.c1.spoiler === false);
+  process.exitCode = failures ? 1 : 0;
+  console.log(failures ? failures + " FAILED" : "All access checks passed");
+})();

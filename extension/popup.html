@@ -60,13 +60,11 @@
 
   <section>
     <h2>How to detect spoilers in comments</h2>
-    <label class="row"><input type="radio" name="mode" value="ai"> AI (understands context)</label>
-    <label class="row"><input type="radio" name="mode" value="keywords"> Keywords only (free, blunter)</label>
+    <label class="row"><input type="radio" name="mode" value="ai"> Words + AI (understands context)</label>
+    <label class="row"><input type="radio" name="mode" value="keywords"> Words only</label>
 
     <div id="ai-settings">
-      <label>Anthropic API key
-        <input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off">
-      </label>
+      <p class="muted small">Comments under videos about your films are also checked by Unspoilt's AI, which catches spoilers that never name anything. Only those comments are sent, and they aren't stored.</p>
       <label>How strict
         <select id="strictness">
           <option value="balanced">Balanced: hide actual spoilers</option>
@@ -76,6 +74,9 @@
       <label class="row"><input type="checkbox" id="hideWhileChecking"> Blur comments until they're checked</label>
       <details>
         <summary>Advanced</summary>
+        <label>Your own Anthropic API key (optional: checks every video, billed to you)
+          <input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off">
+        </label>
         <label>Model
           <input id="model">
         </label>

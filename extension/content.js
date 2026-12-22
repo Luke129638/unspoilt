@@ -250,10 +250,13 @@
 
     if (verdicts.has(text)) return apply(el, verdicts.get(text));
 
-    if (settings.mode !== "ai" || !settings.apiKey) {
-      const v = keywordVerdict(text, settings.watchlist);
-      verdicts.set(text, v);
-      return apply(el, v);
+    // Names, cast and hashtags are caught straight away. Comments that might spoil without
+    // naming anything ("the hammer guy...") go to the AI check, but only under videos about
+    // the person's films, where those comments actually turn up.
+    const kv = keywordVerdict(text, settings.watchlist);
+    if (kv.spoiler || settings.mode !== "ai" || (!settings.apiKey && !pageAboutFilm())) {
+      verdicts.set(text, kv);
+      return apply(el, kv);
     }
 
     if (settings.hideWhileChecking) el.classList.add("unspoilt-pending");
@@ -332,6 +335,16 @@
   function onMutations() {
     scanCommentsBeforePaint();
     scheduleScan(); // videos, tiles and the player (Bunker mode)
+  }
+
+  let aboutKey = null, aboutValue = false;
+  function pageAboutFilm() {
+    const ctx = pageContext() || "";
+    if (ctx !== aboutKey) {
+      aboutKey = ctx;
+      aboutValue = !!ctx && broadVerdict(ctx, settings.watchlist).spoiler;
+    }
+    return aboutValue;
   }
 
   function scheduleFlush() {

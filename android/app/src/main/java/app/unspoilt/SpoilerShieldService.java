@@ -156,6 +156,21 @@ public class SpoilerShieldService extends AccessibilityService {
     // the comments sheet hides the caption.
     private String videoFilm;
 
+    // AI check: comments under a video about one of the films also go to Unspoilt's server,
+    // which understands spoilers that never name anything ("the hammer guy...").
+    private String aboutFilm;
+    private String aboutText = "";
+    private final Map<String, Boolean> aiVerdicts = new LinkedHashMap<String, Boolean>(256, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, Boolean> e) {
+            return size() > 3000;
+        }
+    };
+    private final java.util.Set<String> aiPending = new java.util.HashSet<>();
+    private long aiBackoffUntil = 0;
+    private final java.util.concurrent.ExecutorService aiExec = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static final long AI_MAX_MS = 3000;
+
     private final SharedPreferences.OnSharedPreferenceChangeListener prefsListener = (sp, key) -> {
         loadPrefs();
         normalCache.clear();
@@ -179,6 +194,7 @@ public class SpoilerShieldService extends AccessibilityService {
         enabled = prefs.enabled();
         bunker = prefs.bunker();
         accessCheckedAt = 0;
+        aiVerdicts.clear(); // the film list may have changed
     }
 
     // After the free week Unspoilt pauses until it's unlocked. Worked out at most once a minute.
@@ -684,6 +700,21 @@ public class SpoilerShieldService extends AccessibilityService {
             }
         }
         if (sheet == null || filmNow != null) videoFilm = filmNow;
+        // Is the video about one of the films at all (franchise words count)? Then its comments get the AI check.
+        String aboutNow = null, aboutNowText = null;
+        for (Item item : items) {
+            if (sheet != null && item.bounds.top >= sheet.top) continue;
+            SpoilerMatcher.Verdict v = broad(item.text);
+            if (v != null) {
+                aboutNow = v.film;
+                aboutNowText = item.text;
+                break;
+            }
+        }
+        if (sheet == null || aboutNow != null) {
+            aboutFilm = aboutNow;
+            aboutText = aboutNowText == null ? "" : aboutNowText;
+        }
 
         int navTop = navigationTop(screenH);
         int actionsLeft = actionColumnLeft(screenW);
@@ -798,14 +829,44 @@ public class SpoilerShieldService extends AccessibilityService {
                     if (known != null) break;
                 }
             }
+            // The AI check, for videos about a film: catches spoilers the word list can't.
+            boolean aiWaiting = false;
+            if (known == null && !bunker && aboutFilm != null) {
+                List<String> texts = new ArrayList<>();
+                for (Item item : items) if (item.bounds.top >= sheet.top) texts.add(item.text);
+                for (ListInfo l : lists.values()) {
+                    if (l.bounds.top < sheet.top - dp(4)) continue;
+                    List<String> upcoming = upcomingText.get(l.key);
+                    if (upcoming != null) texts.addAll(upcoming);
+                }
+                List<String> toSend = new ArrayList<>();
+                for (String t : texts) {
+                    if (t == null || t.trim().length() < 3) continue;
+                    Boolean v = aiVerdicts.get(t);
+                    if (Boolean.TRUE.equals(v)) {
+                        known = aboutFilm;
+                        break;
+                    }
+                    if (v == null) {
+                        if (aiPending.contains(t)) aiWaiting = true;
+                        else if (!toSend.contains(t)) toSend.add(t);
+                    }
+                }
+                if (known == null && !toSend.isEmpty() && now >= aiBackoffUntil) {
+                    sendAi(toSend);
+                    aiWaiting = true;
+                }
+            }
             if (known != null) {
                 sheetState = SHEET_KNOWN;
                 sheetFilm = known;
             } else if (sheetState == SHEET_CHECKING) {
-                // Clean only once enough comments have loaded AND they've stopped changing.
-                boolean settled = loaded >= LOADED_ITEMS && loaded == lastLoaded;
+                // Clean only once enough comments have loaded, they've stopped changing,
+                // and the AI check (if any) has answered.
+                boolean settled = loaded >= LOADED_ITEMS && loaded == lastLoaded && !aiWaiting;
                 lastLoaded = loaded;
-                if (settled || now - sheetSince > CHECKING_MAX_MS) sheetState = SHEET_CLEAR;
+                long max = (!bunker && aboutFilm != null && now >= aiBackoffUntil) ? AI_MAX_MS : CHECKING_MAX_MS;
+                if (settled || now - sheetSince > max) sheetState = SHEET_CLEAR;
                 else handler.postDelayed(this::scheduleScan, 90); // look again as comments arrive
             }
         }
@@ -843,6 +904,32 @@ public class SpoilerShieldService extends AccessibilityService {
             safeUpdate(sheetCover, sheetLp);
         }
         if (shownState != sheetState) showSheetState();
+    }
+
+    /** Sends comments to the AI check in the background; the answer triggers a new scan. */
+    private void sendAi(List<String> texts) {
+        final List<String> batch = new ArrayList<>(texts.subList(0, Math.min(texts.size(), AiJudge.MAX_ITEMS)));
+        aiPending.addAll(batch);
+        final List<SpoilerMatcher.Film> filmsNow = films;
+        final String context = aboutText;
+        final String device = prefs.deviceId();
+        aiExec.execute(() -> {
+            try {
+                final java.util.Set<Integer> spoilers = AiJudge.judge(filmsNow, context, batch, device, false);
+                handler.post(() -> {
+                    for (int i = 0; i < batch.size(); i++) aiVerdicts.put(batch.get(i), spoilers.contains(i));
+                    aiPending.removeAll(batch);
+                    scheduleScan();
+                });
+            } catch (Exception e) {
+                // Offline or the AI check is down: the word list carries on alone for a minute.
+                handler.post(() -> {
+                    aiPending.removeAll(batch);
+                    aiBackoffUntil = System.currentTimeMillis() + 60_000;
+                    scheduleScan();
+                });
+            }
+        });
     }
 
     /** Top of the sheet including its header row (comment count, close button). */

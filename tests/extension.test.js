@@ -88,7 +88,8 @@ const ytComment = (t) => `<ytd-comment-thread-renderer><ytd-comment-view-model><
     </div>`, env.pageChrome);
   await sleep(50);
   const els = () => [...w.document.querySelectorAll("#content-text")];
-  check("comments blurred while waiting for AI", els().every((e) => e.classList.contains("unspoilt-pending")));
+  check("named spoilers are hidden straight away, without waiting for the AI", els()[1].classList.contains("unspoilt-hidden") && !els()[1].classList.contains("unspoilt-pending"));
+  check("other comments blurred while waiting for AI", els()[0].classList.contains("unspoilt-pending") && els()[2].classList.contains("unspoilt-pending"));
   await sleep(700);
   check("one API call for the batch", apiCalls.length === 1);
   check("API call has key + browser-access header", apiCalls[0].headers["x-api-key"] === "sk-test" && apiCalls[0].headers["anthropic-dangerously-direct-browser-access"] === "true");
