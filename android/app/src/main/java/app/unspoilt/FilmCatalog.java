@@ -159,6 +159,29 @@ public final class FilmCatalog {
         return best;
     }
 
+    // ---------- Counting which films people add (call off the main thread) ----------
+    // Same as the website's visit counter: asks the latest GitHub release for a blank
+    // image named after the catalog film, or "other". Sends nothing about the person.
+
+    public static final String COUNT_URL = "https://github.com/Luke129638/unspoilt/releases/latest/download/";
+
+    public static String countUrl(String catalogId) {
+        String name = catalogId != null && catalogId.matches("[a-z0-9-]{1,80}") ? catalogId : "other";
+        return COUNT_URL + "film-added-" + name + ".gif?t=" + System.currentTimeMillis();
+    }
+
+    public static void countAdded(String catalogId) {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(countUrl(catalogId)).openConnection();
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(8000);
+            c.setUseCaches(false);
+            try { c.getResponseCode(); } finally { c.disconnect(); }
+        } catch (Exception ignored) {
+            // Counting must never stop a film being added.
+        }
+    }
+
     // ---------- Downloading (call off the main thread) ----------
 
     public static List<Entry> downloadIndex() throws IOException {

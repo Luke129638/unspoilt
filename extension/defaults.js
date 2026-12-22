@@ -226,9 +226,26 @@ self.unspoiltCatalogFilm = async function (id) {
   }
 };
 
+// Counts which films people add, the same way the website counts visits: one
+// request for a blank image on the latest GitHub release, named after the
+// catalog film ("film-added-dune-part-three.gif"), or "film-added-other.gif"
+// for a film that isn't in the catalog. GitHub's download count is the tally.
+// Sends nothing else: no typed text, no device id, no cookies.
+self.UNSPOILT_COUNT_URL = "https://github.com/Luke129638/unspoilt/releases/latest/download/";
+self.unspoiltCountFilmAdded = function (catalogId) {
+  try {
+    const name = /^[a-z0-9-]{1,80}$/.test(catalogId || "") ? catalogId : "other";
+    if (typeof fetch !== "function") return;
+    fetch(self.UNSPOILT_COUNT_URL + "film-added-" + name + ".gif?t=" + Date.now(), { mode: "no-cors", cache: "no-store", credentials: "omit" }).catch(() => {});
+  } catch (_) {
+    // Counting must never stop a film being added.
+  }
+};
+
 // A new film: preset words, plus the catalog list when the film is found.
 self.unspoiltNewFilm = async function (typedTitle, typedWords) {
   const found = await self.unspoiltCatalogLookup(typedTitle);
+  self.unspoiltCountFilmAdded(found && found.id);
   const title = found && found.title ? found.title : typedTitle;
   const film = self.unspoiltMergeWords({ title, keywords: typedWords || [], franchise: [] }, self.unspoiltPresetWords(title));
   if (found) film.auto = { id: found.id, keywords: found.keywords, franchise: found.franchise, updated: found.updated, checked: Date.now() };

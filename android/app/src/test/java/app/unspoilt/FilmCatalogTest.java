@@ -82,4 +82,12 @@ public class FilmCatalogTest {
         assertNull(FilmCatalog.resolve("", films));
         assertEquals(Arrays.asList("dune", "3"), FilmCatalog.titleKey("Dune: Part Three (2026)"));
     }
+
+    @Test public void countUrlNamesOnlyTheCatalogFilm() {
+        String u = FilmCatalog.countUrl("dune-part-three");
+        org.junit.Assert.assertTrue(u, u.matches("https://github\\.com/Luke129638/unspoilt/releases/latest/download/film-added-dune-part-three\\.gif\\?t=\\d+"));
+        org.junit.Assert.assertTrue(FilmCatalog.countUrl(null).contains("/film-added-other.gif?"));
+        org.junit.Assert.assertTrue(FilmCatalog.countUrl("My Home Video").contains("/film-added-other.gif?"));
+        org.junit.Assert.assertTrue(FilmCatalog.countUrl("../x").contains("/film-added-other.gif?"));
+    }
 }

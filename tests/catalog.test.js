@@ -34,5 +34,33 @@ check("Bunker-only words don't block in normal mode", ctx.unspoiltKeywordVerdict
 check("Bunker-only words do block in Bunker mode", ctx.unspoiltBroadVerdict("the spice must flow", [film]).spoiler === true);
 check("word count includes the catalog", ctx.unspoiltWordCount(film).normal === 2);
 
-process.exitCode = failures ? 1 : 0;
-console.log(failures ? failures + " FAILED" : "All catalog checks passed");
+// Adding a film counts it: one blank-image request named after the catalog film, or "other".
+(async () => {
+  const calls = [];
+  ctx.fetch = async (url, init) => {
+    calls.push({ url: String(url), init: init || {} });
+    if (String(url).endsWith("index.json")) return { ok: true, json: async () => ({ films: [{ id: "dune-part-three", title: "Dune: Part Three", aliases: ["Dune 3"] }] }) };
+    if (String(url).includes("/films/dune-part-three.json")) return { ok: true, json: async () => ({ id: "dune-part-three", title: "Dune: Part Three", keywords: ["Stilgar"], franchise: [] }) };
+    if (String(url).includes("/films/")) return { ok: false };
+    return { ok: true };
+  };
+  const counts = () => calls.filter((c) => c.url.includes("/releases/latest/download/film-added-"));
+  await ctx.unspoiltNewFilm("dune 3", []);
+  let c = counts();
+  check("adding a catalog film counts it once", c.length === 1 && /\/film-added-dune-part-three\.gif\?t=\d+$/.test(c[0].url));
+  check("the count sends no cookies and reads nothing back", c[0] && c[0].init.mode === "no-cors" && c[0].init.credentials === "omit");
+  check("the count doesn't carry what was typed", c[0] && !c[0].url.toLowerCase().includes("dune 3") && !c[0].url.includes("dune%203"));
+  await ctx.unspoiltNewFilm("My Secret Home Video", []);
+  c = counts();
+  check("a film not in the catalog counts as other", c.length === 2 && /\/film-added-other\.gif\?t=\d+$/.test(c[1].url) && !/secret/i.test(c[1].url));
+  calls.length = 0;
+  await ctx.unspoiltRefreshCatalog([{ title: "Dune: Part Three", keywords: [], franchise: [], auto: { id: "dune-part-three", checked: 0 } }]);
+  check("daily list refreshes aren't counted", counts().length === 0);
+  ctx.fetch = () => { throw new Error("offline"); };
+  let ok = true;
+  try { const f = await ctx.unspoiltNewFilm("Dune 3", []); ok = f && f.title === "Dune 3"; } catch (_) { ok = false; }
+  check("adding a film still works when counting fails", ok);
+  delete ctx.fetch;
+  process.exitCode = failures ? 1 : 0;
+  console.log(failures ? failures + " FAILED" : "All catalog checks passed");
+})();
