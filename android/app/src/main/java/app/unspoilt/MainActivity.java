@@ -485,6 +485,17 @@ public class MainActivity extends Activity {
     private View toggle(String label, String detail, boolean checked, OnToggle onToggle) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
+        if ("Bunker mode".equals(label)) {
+            TextView rec = Style.text(this, "We recommend", 12, Style.PAPER, Style.semibold(this));
+            rec.setPadding(dp(10), dp(4), dp(10), dp(4));
+            android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
+            pill.setColor(Style.ACCENT);
+            pill.setCornerRadius(dp(99));
+            rec.setBackground(pill);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = dp(8);
+            box.addView(rec, lp);
+        }
         Switch sw = new Switch(this);
         sw.setText(label);
         sw.setTextSize(19);

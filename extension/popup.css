@@ -151,3 +151,6 @@ summary { cursor: pointer; }
 #code-form { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 #code-form input { flex: 1; min-width: 150px; text-transform: uppercase; letter-spacing: 0.06em; }
 #code-form .small { flex-basis: 100%; }
+
+.rec { display: inline-block; margin-left: 6px; padding: 2px 9px; border-radius: 999px; background: #5A6BFF; color: #F4F6FB; font-size: 11px; font-weight: 600; letter-spacing: 0; vertical-align: middle; box-shadow: 0 0 14px -2px rgba(90,107,255,.9); }
+#code-form[hidden], #plan [hidden] { display: none !important; }
