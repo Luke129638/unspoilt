@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Unspoilt",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Blurs film spoilers in YouTube and TikTok comments, using AI or your own keywords.",
   "permissions": ["storage"],
   "host_permissions": [

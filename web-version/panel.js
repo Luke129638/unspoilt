@@ -68,6 +68,7 @@
       box.checked = !!s[key];
       box.addEventListener("change", () => api.storage.local.set({ [key]: box.checked }).then(render));
       row.append(box, el("span", "", " " + label));
+      if (key === "bunker") row.append(el("span", "unspoilt-rec", "We recommend"));
       panel.append(row);
       if (hint) panel.append(el("div", "unspoilt-hint", hint));
     };
