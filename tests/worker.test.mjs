@@ -13,9 +13,11 @@ function fakeStripe(url, init) {
   if (p === "checkout/sessions" && method === "POST") return ok({ url: "https://checkout.stripe.com/c/pay/test#" + body["line_items[0][price]"] + "|" + body.mode });
   if (p.startsWith("checkout/sessions/")) return ok(db.sessions[p.split("/")[2]]);
   if (p === "customers/search") {
+    if (db.searchLag) return ok({ data: [] }); // Stripe's search hasn't caught up yet
     const code = /'([A-Z0-9-]+)'$/.exec(u.searchParams.get("query"))[1];
     return ok({ data: Object.values(db.customers).filter((c) => c.metadata.unspoilt_code === code) });
   }
+  if (p === "customers" && method === "GET") return ok({ data: Object.values(db.customers).reverse() });
   if (p.startsWith("customers/")) {
     const c = db.customers[p.split("/")[1]];
     if (method === "POST") for (const [k, v] of Object.entries(body)) c.metadata[/metadata\[(.+)\]/.exec(k)[1]] = v;
@@ -36,7 +38,7 @@ check("codes look like ABCD-EFGH-JKLM", /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/.
 check("codes typed sloppily still work", normaliseCode(" abcd efgh-jk lm ") === "ABCD-EFGH-JKLM");
 
 // Checkout
-let r = await call("/checkout?plan=monthly");
+let r = await call("/checkout?plan=monthly"), k;
 check("monthly checkout redirects to Stripe as a subscription", r.status === 303 && r.headers.get("location").includes("price_m|subscription"));
 r = await call("/checkout?plan=pass");
 check("one-month checkout is a one-off payment", r.headers.get("location").includes("price_p|payment"));
@@ -58,7 +60,13 @@ check("a made-up session id is refused", (await call("/claim?session_id=nope")).
 
 // Checking a code from devices
 const code = b.code;
-let k = await body(`/check?code=${code}&device=phone-aaaaaaaa`);
+db.searchLag = true;
+k = await body(`/check?code=${code}&device=fresh-aaaaaaaa`);
+check("a code works straight after paying, before Stripe's search catches up", k.active === true);
+r = await call(`/portal?code=${code}`);
+check("the billing page opens straight after paying too", r.status === 303 && r.headers.get("location").includes("billing.stripe.com"));
+db.searchLag = false;
+k = await body(`/check?code=${code}&device=phone-aaaaaaaa`);
 check("the code unlocks a device", k.active === true);
 for (let i = 2; i <= MAX_DEVICES; i++) await body(`/check?code=${code}&device=device-${i}aaaaaaa`);
 k = await body(`/check?code=${code}&device=phone-aaaaaaaa`);

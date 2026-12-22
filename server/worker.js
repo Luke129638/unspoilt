@@ -87,7 +87,11 @@ export function normaliseCode(raw) {
 
 async function customerByCode(env, code) {
   const r = await stripe(env, "GET", "customers/search", { query: `metadata['unspoilt_code']:'${code}'`, limit: 1 });
-  return r.data && r.data[0];
+  if (r.data && r.data[0]) return r.data[0];
+  // Stripe's search takes up to about a minute to see new customers, and people often
+  // unlock straight after paying. So also look through the newest customers directly.
+  const recent = await stripe(env, "GET", "customers", { limit: 100 });
+  return (recent.data || []).find((c) => c.metadata && c.metadata.unspoilt_code === code);
 }
 
 /** What a customer has paid for right now: {active, plan, until} (until in seconds). */
