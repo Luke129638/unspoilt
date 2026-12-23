@@ -171,13 +171,15 @@ async function addFilm(title, typedWords) {
 function renderPlan() {
   const a = self.unspoiltAccess(settings, Date.now());
   $("plan-text").textContent = self.unspoiltAccessText(a);
-  $("plan-dot").className = "plan-dot" + (a.kind === "paused" ? " off" : a.kind === "trial" && a.daysLeft <= 2 ? " warn" : "");
+  $("plan-dot").className = "plan-dot" + (!a.unlocked ? " off" : a.kind === "trial" && a.daysLeft <= 2 ? " warn" : "");
   $("plan-sub").textContent = a.kind === "paused"
     ? "Unspoilt has stopped hiding spoilers. Unlock it for £5 for one month, or £3 a month."
+    : a.kind === "new" ? "Add a card on our website and you'll get an unlock code. Free for 7 days, then £3 a month unless you cancel."
     : a.kind === "paid" ? "Thanks for supporting Unspoilt. Your code: " + settings.license.code
     : a.kind === "beta" ? "Thanks for testing Unspoilt early. Plans start at £3 a month."
     : "Everything is unlocked during your free week.";
   $("plan-buy").hidden = a.kind === "paid";
+  $("plan-buy").textContent = a.kind === "new" ? "Try free for 7 days" : "Get Unspoilt · from £3";
   $("plan-code-btn").textContent = a.kind === "paid" ? "Use a different code" : "I have a code";
 }
 
@@ -210,7 +212,7 @@ async function init() {
   $("strictness").value = settings.strictness;
   $("hideWhileChecking").checked = settings.hideWhileChecking;
   $("model").value = settings.model;
-  if (!settings.trialStart || !settings.deviceId) await save(self.unspoiltStartTrial(settings, false, Date.now()));
+  if (!settings.deviceId) await save(self.unspoiltStartTrial(settings, false, Date.now()));
   renderPlan();
   self.unspoiltRefreshLicense(settings).then((lic) => { if (lic) save({ license: lic }).then(renderPlan); });
   $("plan-buy").addEventListener("click", () => api.tabs.create({ url: self.UNSPOILT_PLANS_URL }));

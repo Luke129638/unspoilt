@@ -8,6 +8,7 @@ let failures = 0;
 const check = (name, cond) => { console.log((cond ? "PASS " : "FAIL ") + name); if (!cond) failures++; };
 
 function makeChrome(store, fetchImpl) {
+  if (!store.locked) store = Object.assign(store, { license: { code: "ABCD-EFGH-JKLM", active: true, plan: "monthly", until: Date.now() + 30 * 864e5, checkedAt: Date.now() }, deviceId: "device-tests" }); // unlocked, unless a test asks for locked
   const storageListeners = [];
   const runtimeListeners = { bg: [], page: [] };
   const storage = {
@@ -282,6 +283,12 @@ const ytComment = (t) => `<ytd-comment-thread-renderer><ytd-comment-view-model><
   await env.pageChrome.storage.local.set({ enabled: true });
   await sleep(150);
   check("guard: switched back on hides again until checked", !w.document.documentElement.classList.contains("unspoilt-off"));
+
+  // No code yet: Unspoilt stays off
+  env = makeChrome({ locked: true, mode: "keywords" }, fakeClaude());
+  w = loadPage("https://www.youtube.com/watch?v=l", `<div>${ytComment("Thor dies")}</div>`, env.pageChrome);
+  await sleep(150);
+  check("a new install without a code hides nothing", !w.document.querySelector("#content-text").className.includes("unspoilt-hidden"));
 
   // AI mode: comments waiting for the AI stay hidden
   env = makeChrome({ apiKey: "sk", mode: "ai" }, fakeClaude());

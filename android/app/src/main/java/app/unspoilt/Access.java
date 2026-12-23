@@ -52,7 +52,7 @@ public final class Access {
 
     public static final class Result {
         public final boolean unlocked;
-        public final String kind; // paid, beta, trial, paused
+        public final String kind; // paid, beta, trial, paused, new
         public final String plan;
         public final long until;
         public final int daysLeft;
@@ -78,7 +78,10 @@ public final class Access {
             return new Result(true, "paid", lic.plan, lic.until, days(lic.until - now));
         }
         if (s.betaUser && now < BETA_UNTIL) return new Result(true, "beta", null, BETA_UNTIL, days(BETA_UNTIL - now));
-        long start = s.trialStart > 0 ? s.trialStart : now;
+        // The free trial now starts on the website with a card, so new installs need a code.
+        // Only people who installed before that (they have trialStart) still get their free week.
+        if (s.trialStart <= 0) return new Result(false, "new", null, 0, 0);
+        long start = s.trialStart;
         long end = start + TRIAL_DAYS * DAY;
         if (now < end) return new Result(true, "trial", null, end, days(end - now));
         return new Result(false, "paused", null, end, 0);
@@ -88,7 +91,11 @@ public final class Access {
         SimpleDateFormat f = new SimpleDateFormat("d MMMM", Locale.UK);
         f.setTimeZone(TimeZone.getTimeZone("Europe/London"));
         switch (a.kind) {
+            case "new":
+                return "Start your 7-day free trial";
             case "paid":
+                if ("trial".equals(a.plan)) return "Free trial \u00B7 \u00A33 a month from " + f.format(new Date(a.until));
+                if ("ending".equals(a.plan)) return "Cancelled \u00B7 works until " + f.format(new Date(a.until));
                 return "monthly".equals(a.plan) ? "Unspoilt monthly \u00B7 renews " + f.format(new Date(a.until))
                         : "Unspoilt one-month pass \u00B7 until " + f.format(new Date(a.until));
             case "beta":
@@ -125,7 +132,8 @@ public final class Access {
         String until = field(body, "until");
         long untilMs = 0;
         try { untilMs = until == null ? 0 : Long.parseLong(until) * 1000L; } catch (NumberFormatException ignored) { }
-        return new License(code, active, field(body, "plan"), untilMs, System.currentTimeMillis());
+        String plan = body.contains("\"cancelling\":true") ? "ending" : body.contains("\"trial\":true") ? "trial" : field(body, "plan");
+        return new License(code, active, plan, untilMs, System.currentTimeMillis());
     }
 
     /** A string or number field from a small flat JSON reply (null if missing or null). */

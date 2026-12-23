@@ -1,7 +1,16 @@
 [
  {
-  "name": "brand new install is on trial",
+  "name": "a new install needs a code",
   "state": {},
+  "now": 1797897600000,
+  "kind": "new",
+  "daysLeft": 0
+ },
+ {
+  "name": "someone who already started the old free week keeps it",
+  "state": {
+   "trialStart": 1797897600000
+  },
   "now": 1797897600000,
   "kind": "trial",
   "daysLeft": 7
@@ -140,5 +149,20 @@
   "now": 1797897600000,
   "kind": "paused",
   "daysLeft": 0
+ },
+ {
+  "name": "a card trial unlocks a new install",
+  "state": {
+   "license": {
+    "code": "ABCD-EFGH-JKLM",
+    "active": true,
+    "plan": "trial",
+    "until": 1798502400000,
+    "checkedAt": 1797897600000
+   }
+  },
+  "now": 1797897600000,
+  "kind": "paid",
+  "daysLeft": 7
  }
 ]
