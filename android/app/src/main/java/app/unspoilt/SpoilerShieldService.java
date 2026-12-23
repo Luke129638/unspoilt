@@ -33,8 +33,8 @@ import java.util.regex.Pattern;
 
 /**
  * Reads the text on screen in the TikTok and YouTube apps and covers anything that
- * mentions a film on the watchlist. Everything happens on the phone: no screen text
- * is stored or sent anywhere.
+ * mentions a film on the watchlist. Word checks happen on the phone; comments on film videos also go to AiJudge. No screen text
+ * is stored.
  *
  *  - Comments: the comments sheet (found by its "Add comment" box) is covered in the first
  *    frame it appears. Normal mode then checks the loaded comments, including those just

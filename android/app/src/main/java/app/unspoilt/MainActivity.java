@@ -245,7 +245,7 @@ public class MainActivity extends Activity {
         root.addView(addBtn, pillLp(12));
         root.addView(addStatus);
 
-        TextView privacy = Style.text(this, "Unspoilt reads text only inside TikTok and YouTube, on your phone. Nothing on your screen is stored or sent anywhere. The app only goes online to download film word lists.", 14, Style.MUTED, Style.regular(this));
+        TextView privacy = Style.text(this, "Unspoilt reads text only inside TikTok and YouTube. On videos about your films, the comments and caption are sent to Unspoilt\u2019s server for an AI spoiler check, without your name or account. It also goes online for film word lists and to check your unlock code.", 14, Style.MUTED, Style.regular(this));
         privacy.setGravity(Gravity.CENTER);
         privacy.setPadding(dp(8), dp(40), dp(8), 0);
         root.addView(privacy);
@@ -268,7 +268,7 @@ public class MainActivity extends Activity {
     private void showDisclosure() {
         dialog().setTitle("How Unspoilt uses accessibility")
                 .setMessage("Unspoilt uses Android\u2019s AccessibilityService permission to read the text shown in the TikTok and YouTube apps, such as comments, captions and video titles, so it can cover the ones that mention films you haven\u2019t seen.\n\n"
-                        + "This happens only on your phone. Unspoilt doesn\u2019t store, share or send anything on your screen, and it ignores every other app.\n\n"
+                        + "Most of this happens on your phone. When a video is about one of your films, its comments and caption, your film list and a random device ID are sent to Unspoilt\u2019s server, where Anthropic\u2019s Claude AI checks them for spoilers. Your name and account aren\u2019t sent, and Unspoilt doesn\u2019t store the comments. It ignores every other app.\n\n"
                         + "On the next screen, tap Unspoilt and switch it on.")
                 .setPositiveButton("Agree and continue", (d, w) -> openAccessibilitySettings())
                 .setNegativeButton("Not now", null)
