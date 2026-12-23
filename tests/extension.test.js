@@ -53,6 +53,10 @@ function loadPage(url, html, chromeObj, asSafari) {
   if (asSafari) w.browser = chromeObj; else w.chrome = chromeObj;
   w.__paused = 0;
   w.HTMLMediaElement.prototype.pause = function () { w.__paused++; };
+  // Like a real browser: innerText leaves out invisible text, and comments are invisible until checked.
+  Object.defineProperty(w.HTMLElement.prototype, "innerText", { configurable: true, get() {
+    return this.hasAttribute("data-unspoilt-clear") || this.classList.contains("unspoilt-hidden") ? this.textContent : "";
+  } });
   for (const f of ["defaults.js", "rules.js", "content.js"]) w.eval(src(f));
   return w;
 }
