@@ -720,6 +720,15 @@ public class SpoilerShieldService extends AccessibilityService {
         int actionsLeft = actionColumnLeft(screenW);
         Map<String, Rect> wanted = new LinkedHashMap<>();
         Map<String, String> wantedFilm = new HashMap<>();
+        Set<Rect> tilesDone = new HashSet<>();
+        Map<String, Integer> sameName = new HashMap<>();
+        // Each tile's longest text: its title, rather than a channel name other tiles share.
+        Map<Rect, String> tileNames = new HashMap<>();
+        for (Item item : items) {
+            if (item.row == null) continue;
+            String longest = tileNames.get(item.row);
+            if (longest == null || item.text.length() > longest.length()) tileNames.put(item.row, item.text);
+        }
         int captionTop = Integer.MAX_VALUE;
         String captionFilm = null;
         String captionText = null;
@@ -733,8 +742,13 @@ public class SpoilerShieldService extends AccessibilityService {
                 Rect area = new Rect(item.row);
                 if (item.list != null) area.intersect(item.list.bounds);
                 if (area.width() <= 0 || area.height() <= 0) continue;
-                String key = "m:" + area.flattenToString();
-                if (!revealed.contains(key) && !wanted.containsKey(key) && wanted.size() < MAX_COVERS) {
+                if (!tilesDone.add(item.row)) continue; // one cover per tile
+                // Named after the tile's title, not its place on screen: while the list scrolls the
+                // same cover moves along with it, and "Show anyway" stays with that video.
+                String name = tileNames.get(item.row);
+                int nth = sameName.merge(name, 1, Integer::sum);
+                String key = "m:" + nth + ":" + name;
+                if (!revealed.contains(key) && wanted.size() < MAX_COVERS) {
                     wanted.put(key, area);
                     wantedFilm.put(key, v.film);
                 }
