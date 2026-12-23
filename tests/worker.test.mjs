@@ -57,9 +57,13 @@ check("monthly checkout redirects to Stripe as a subscription", r.status === 303
 r = await call("/checkout?plan=pass");
 check("one-month checkout is a one-off payment", r.headers.get("location").includes("price_p|payment"));
 check("checkout asks for the 14-day waiver tick box", db.lastCheckout["consent_collection[terms_of_service]"] === "required" && /lose my 14-day right to cancel/.test(db.lastCheckout["custom_text[terms_of_service_acceptance][message]"]));
+check("the one-month pass has no trial", !db.lastCheckout["subscription_data[trial_period_days]"]);
+r = await call("/checkout?plan=monthly");
+check("monthly starts with a 7-day trial and takes the card up front", db.lastCheckout["subscription_data[trial_period_days]"] === "7" && db.lastCheckout.payment_method_collection === "always");
+check("the trial's tick box says when the card is charged", /charged £3 after 7 days/.test(db.lastCheckout["custom_text[terms_of_service_acceptance][message]"]));
 db.noTermsUrl = true;
 r = await call("/checkout?plan=monthly");
-check("checkout still works before a terms URL is saved in Stripe", r.status === 303 && !db.lastCheckout["consent_collection[terms_of_service]"] && /14-day right to cancel/.test(db.lastCheckout["custom_text[submit][message]"]) && /Cancel any time/.test(db.lastCheckout["custom_text[submit][message]"]));
+check("checkout still works before a terms URL is saved in Stripe", r.status === 303 && !db.lastCheckout["consent_collection[terms_of_service]"] && /agree to the Terms/.test(db.lastCheckout["custom_text[submit][message]"]) && /then £3 every month/.test(db.lastCheckout["custom_text[submit][message]"]));
 db.noTermsUrl = false;
 
 // One-month pass
@@ -101,6 +105,9 @@ db.sessions.cs_2 = { id: "cs_2", status: "complete", payment_status: "paid", mod
 db.subs.push({ customer: "cus_2", status: "active", current_period_end: NOW + 30 * 86400, cancel_at_period_end: false });
 b = await body("/claim?session_id=cs_2");
 check("a subscription gives a code and stays active", b.active && b.plan === "monthly" && b.until === NOW + 30 * 86400);
+db.subs[0].status = "trialing";
+k = await (await call("/check?code=" + b.code + "&device=device-trial")).json();
+check("a card trial unlocks and says it's a trial", k.active && k.plan === "monthly" && k.trial === true);
 db.subs[0].status = "canceled";
 k = await body(`/check?code=${b.code}&device=phone-bbbbbbbb`);
 check("a cancelled subscription stops working", k.active === false && k.reason === "expired");
