@@ -112,20 +112,40 @@ public final class Access {
 
     /** Checks an unlock code. Throws with a message for the person if it can't unlock. */
     public static License checkCode(String rawCode, String deviceId) throws IOException {
-        String base = get("https://getunspoilt.com/api.txt").trim().replaceAll("/$", "");
+        String base;
+        try {
+            base = get("https://getunspoilt.com/api.txt").trim().replaceAll("/$", "");
+        } catch (IOException e) {
+            throw new IOException(CODE_OFFLINE);
+        }
         if (!base.matches("https://[A-Za-z0-9.-]+(/[A-Za-z0-9._-]*)?")) throw new IOException("Payments aren't set up yet.");
         String code = rawCode.trim().toUpperCase(Locale.ROOT);
-        String body = get(base + "/check?code=" + URLEncoder.encode(code, "UTF-8") + "&device=" + URLEncoder.encode(deviceId, "UTF-8"));
+        String body;
+        try {
+            body = get(base + "/check?code=" + URLEncoder.encode(code, "UTF-8") + "&device=" + URLEncoder.encode(deviceId, "UTF-8"));
+        } catch (IOException e) {
+            throw new IOException(CODE_OFFLINE);
+        }
+        return readReply(code, body, System.currentTimeMillis());
+    }
+
+    // Plain messages instead of "Unable to resolve host..." or "HTTP 502". Same wording as defaults.js.
+    static final String CODE_OFFLINE = "Couldn't reach Unspoilt to check the code. Check you're online and try again.";
+    static final String CODE_BUSY = "Unspoilt couldn't check the code just now. Try again in a minute.";
+
+    /** Turns the server's reply into a licence, or throws with a message for the person. */
+    static License readReply(String code, String body, long now) throws IOException {
         String reason = field(body, "reason");
         if ("code".equals(reason)) throw new IOException("That code wasn't recognised. Check it and try again.");
         if ("devices".equals(reason)) throw new IOException("That code is already used on 3 devices.");
         String error = field(body, "error");
         if (error != null) throw new IOException(error);
+        if (!body.contains("\"active\"")) throw new IOException(CODE_BUSY); // an error page, not a reply
         boolean active = body.contains("\"active\":true");
         String until = field(body, "until");
         long untilMs = 0;
         try { untilMs = until == null ? 0 : Long.parseLong(until) * 1000L; } catch (NumberFormatException ignored) { }
-        return new License(code, active, field(body, "plan"), untilMs, System.currentTimeMillis());
+        return new License(code, active, field(body, "plan"), untilMs, now);
     }
 
     /** A string or number field from a small flat JSON reply (null if missing or null). */

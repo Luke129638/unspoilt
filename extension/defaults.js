@@ -324,18 +324,29 @@ self.unspoiltApiBase = async function () {
   if (unspoiltApiBase) return unspoiltApiBase;
   const r = await fetch("https://getunspoilt.com/api.txt", { cache: "no-cache" });
   const url = (await r.text()).trim();
-  if (!/^https:\/\/[a-z0-9.-]+(\/[a-z0-9._-]*)?$/i.test(url)) throw new Error("Payments aren't set up yet.");
+  if (!/^https:\/\/[a-z0-9.-]+(\/[a-z0-9._-]*)?$/i.test(url)) throw Object.assign(new Error("Payments aren't set up yet."), { forPerson: true });
   return (unspoiltApiBase = url.replace(/\/$/, ""));
 };
 
 // Asks the payments server about an unlock code. -> license object, or throws with a message for the person.
+// Browsers word network failures differently ("Failed to fetch", "Load failed"), so
+// the person sees one plain message instead. Same wording as Access.java.
+self.UNSPOILT_CODE_OFFLINE = "Couldn't reach Unspoilt to check the code. Check you're online and try again.";
+self.UNSPOILT_CODE_BUSY = "Unspoilt couldn't check the code just now. Try again in a minute.";
 self.unspoiltCheckCode = async function (code, deviceId) {
-  const base = await self.unspoiltApiBase();
-  const r = await fetch(base + "/check?code=" + encodeURIComponent(code) + "&device=" + encodeURIComponent(deviceId), { cache: "no-store" });
-  const d = await r.json();
+  let r;
+  try {
+    const base = await self.unspoiltApiBase();
+    r = await fetch(base + "/check?code=" + encodeURIComponent(code) + "&device=" + encodeURIComponent(deviceId), { cache: "no-store" });
+  } catch (e) {
+    throw e && e.forPerson ? e : new Error(self.UNSPOILT_CODE_OFFLINE);
+  }
+  const d = await r.json().catch(() => null); // an error page instead of a reply
+  if (!d || typeof d !== "object") throw new Error(self.UNSPOILT_CODE_BUSY);
   if (d.reason === "code") throw new Error("That code wasn't recognised. Check it and try again.");
   if (d.reason === "devices") throw new Error("That code is already used on 3 devices.");
   if (d.error) throw new Error(d.error);
+  if (!("active" in d)) throw new Error(self.UNSPOILT_CODE_BUSY);
   return { code: String(code).toUpperCase().trim(), active: !!d.active, plan: d.plan || null, until: (d.until || 0) * 1000, checkedAt: Date.now() };
 };
 
