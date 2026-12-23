@@ -34,6 +34,21 @@ check("status text for the trial", ctx.unspoiltAccessText({ kind: "trial", daysL
   check("server AI check goes to the payments server's /judge", calls[1].url === "https://pay.example/judge");
   check("it sends the film with its names and the device id", sent.films[0].title === "Avengers: Doomsday" && sent.films[0].names.includes("Doctor Doom") && sent.device === "dev-aaaaaaaa");
   check("the AI's verdicts come back per comment", r.results.c2.spoiler === true && r.results.c2.film === "Avengers: Doomsday" && r.results.c1.spoiler === false);
+
+  // Unlock codes: plain messages when the network or server fails.
+  const tryCode = async (fetchImpl) => {
+    ctx.fetch = fetchImpl;
+    try { return await ctx.unspoiltCheckCode("ABCD-EFGH-JKLM", "dev-aaaaaaaa"); } catch (e) { return e.message; }
+  };
+  const api = (reply) => async (url) => url.endsWith("/api.txt") ? { ok: true, text: async () => "https://pay.example" } : reply();
+  check("offline: a plain message, not 'Failed to fetch'", await tryCode(api(() => { throw new TypeError("Failed to fetch"); })) === ctx.UNSPOILT_CODE_OFFLINE);
+  check("an error page instead of a reply: try again later", await tryCode(api(() => ({ ok: false, json: async () => { throw new SyntaxError("Unexpected token '<'"); } }))) === ctx.UNSPOILT_CODE_BUSY);
+  check("a reply without 'active' is not read as an ended plan", await tryCode(api(() => ({ ok: false, json: async () => ({}) }))) === ctx.UNSPOILT_CODE_BUSY);
+  check("the server's own error message still reaches the person", await tryCode(api(() => ({ ok: false, json: async () => ({ error: "Something went wrong talking to Stripe." }) }))) === "Something went wrong talking to Stripe.");
+  check("an unknown code is still explained", await tryCode(api(() => ({ ok: true, json: async () => ({ active: false, reason: "code" }) }))) === "That code wasn't recognised. Check it and try again.");
+  const good = await tryCode(api(() => ({ ok: true, json: async () => ({ active: true, plan: "monthly", until: 1800000000 }) })));
+  check("a working code still unlocks", good.active === true && good.plan === "monthly" && good.until === 1800000000000);
+
   process.exitCode = failures ? 1 : 0;
   console.log(failures ? failures + " FAILED" : "All access checks passed");
 })();

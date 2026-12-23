@@ -58,6 +58,27 @@ public class AccessTest {
         assertTrue(Access.randomId().matches("[0-9a-f]{24}"));
     }
 
+    @Test
+    public void unclearRepliesGetAPlainMessage() throws Exception {
+        Access.License lic = Access.readReply("ABCD-EFGH-JKLM", "{\"active\":true,\"plan\":\"monthly\",\"until\":1800000000}", 5L);
+        assertTrue(lic.active);
+        assertEquals(1800000000000L, lic.until);
+        assertEquals(5L, lic.checkedAt);
+        assertEquals(Access.CODE_BUSY, messageFor("<html>502 Bad Gateway</html>"));
+        assertEquals(Access.CODE_BUSY, messageFor(""));
+        assertEquals("Something went wrong talking to Stripe.", messageFor("{\"error\":\"Something went wrong talking to Stripe.\"}"));
+        assertEquals("That code wasn't recognised. Check it and try again.", messageFor("{\"active\":false,\"reason\":\"code\"}"));
+    }
+
+    private static String messageFor(String body) {
+        try {
+            Access.readReply("ABCD-EFGH-JKLM", body, 0);
+            return null;
+        } catch (java.io.IOException e) {
+            return e.getMessage();
+        }
+    }
+
     /** Just enough JSON for the test cases file. */
     static final class MiniJson {
         private final String s;
