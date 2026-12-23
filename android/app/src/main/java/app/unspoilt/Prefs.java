@@ -57,7 +57,7 @@ final class Prefs {
 
     // ---------- Free trial, beta and paid plans ----------
 
-    /** Starts the free week on first run. Installed before payments existed = beta user. */
+    /** Installed before payments existed = beta user. New installs unlock with a code from the website. */
     void startTrial(Context context) {
         SharedPreferences.Editor e = sp.edit();
         boolean changed = false;
@@ -67,9 +67,11 @@ final class Prefs {
             try {
                 installed = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).firstInstallTime;
             } catch (Exception ignored) { }
-            e.putLong(KEY_TRIAL_START, now);
-            if (installed < Access.PAYMENTS_START && now < Access.BETA_UNTIL) e.putBoolean(KEY_BETA, true);
-            changed = true;
+            if (installed < Access.PAYMENTS_START && now < Access.BETA_UNTIL) {
+                e.putLong(KEY_TRIAL_START, now);
+                e.putBoolean(KEY_BETA, true);
+                changed = true;
+            }
         }
         if (sp.getString(KEY_DEVICE, null) == null) {
             e.putString(KEY_DEVICE, Access.randomId());

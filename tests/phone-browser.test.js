@@ -10,6 +10,13 @@ const yt = (t) => `<ytd-comment-thread-renderer><ytd-comment-view-model><yt-attr
   // Firefox/iOS-like page: no chrome or browser globals at all
   let dom = new JSDOM(`<head></head><body><div id="comments">${yt("Thor was the best part")}${yt("great vid")}</div></body>`, { url: "https://m.youtube.com/watch?v=1", runScripts: "outside-only" });
   let w = dom.window; w.alert = (m) => { w.__alert = m; };
+  // A new visitor is locked until they enter a code.
+  const l = new JSDOM(`<head></head><body><div id="comments">${yt("Thor was the best part")}</div></body>`, { url: "https://m.youtube.com/watch?v=1", runScripts: "outside-only" }).window;
+  l.eval(code); await sleep(150);
+  check("without a code nothing is hidden", !l.document.querySelector("#content-text").classList.contains("unspoilt-hidden"));
+  l.eval(code); await sleep(100); // tapping the bookmark again opens the panel
+  check("without a code the panel offers the free trial", /Start your 7-day free trial/.test(l.document.body.textContent));
+  w.localStorage.setItem("unspoilt-settings", JSON.stringify({ deviceId: "device-tests", license: { code: "ABCD-EFGH-JKLM", active: true, plan: "trial", until: Date.now() + 7 * 864e5, checkedAt: Date.now() } }));
   w.eval(code); await sleep(150);
   const c = [...w.document.querySelectorAll("#content-text")];
   check("runs with no extension APIs present", !!w.document.querySelector(".unspoilt-fab"));

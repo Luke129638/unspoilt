@@ -155,6 +155,7 @@ public class MainActivity extends Activity {
         plan.addView(planTitle);
         String planSub = "paused".equals(acc.kind)
                 ? "Unspoilt has stopped covering spoilers. Unlock it for \u00A35 for one month, or \u00A33 a month."
+                : "new".equals(acc.kind) ? "Add a card on our website and you\u2019ll get an unlock code to enter here. Free for 7 days, then \u00A33 a month unless you cancel."
                 : "paid".equals(acc.kind) ? "Thanks for supporting Unspoilt. Your code: " + prefs.accessState().license.code
                 : "beta".equals(acc.kind) ? "Thanks for testing Unspoilt early. Plans start at \u00A33 a month."
                 : "Everything is unlocked during your free week.";
@@ -162,7 +163,7 @@ public class MainActivity extends Activity {
         planText.setPadding(0, dp(6), 0, 0);
         plan.addView(planText);
         if (!"paid".equals(acc.kind)) {
-            plan.addView(Style.primary(this, "Get Unspoilt \u00B7 from \u00A33", v -> openUrl(Access.PLANS_URL)), pillLp(16));
+            plan.addView(Style.primary(this, "new".equals(acc.kind) ? "Try free for 7 days" : "Get Unspoilt \u00B7 from \u00A33", v -> openUrl(Access.PLANS_URL)), pillLp(16));
         }
         plan.addView(Style.secondary(this, "paid".equals(acc.kind) ? "Use a different code" : "I have a code", v -> enterCode()), pillLp(10));
         root.addView(plan);
