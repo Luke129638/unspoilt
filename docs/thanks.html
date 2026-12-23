@@ -23,6 +23,20 @@ h2{color:#F4F6FB;font-size:21px;font-weight:600;letter-spacing:-0.01em;margin:32
 .btn.ghost{background:#1B1F2E;color:#F4F6FB;border:1px solid rgba(140,153,255,.35)}
 input{width:100%;box-sizing:border-box;min-height:50px;border-radius:14px;border:1px solid rgba(140,153,255,.3);background:#0A0C12;color:#F4F6FB;font:inherit;padding:0 14px;text-transform:uppercase;letter-spacing:.06em}
 ol li{margin-bottom:6px}
+.todo{color:#F4F6FB;font-size:19px;font-weight:600;margin:24px 0 14px}
+section.card{margin:0 0 16px}
+.step{display:flex;align-items:center;gap:12px;margin:0 0 14px}
+.step span{display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:50%;background:#5A6BFF;color:#080A14;font-size:17px;font-weight:800}
+.wide{width:100%}
+.small{font-size:14px;margin:14px 0 0}
+.tabs{display:flex;gap:6px;padding:5px;border-radius:999px;background:#0A0C12;border:1px solid rgba(140,153,255,.25)}
+.tabs button{flex:1;min-height:44px;border:0;border-radius:999px;background:transparent;color:#9CA3B5;font:inherit;font-weight:600;cursor:pointer}
+.tabs button[aria-pressed="true"]{background:#5A6BFF;color:#080A14}
+#how strong{color:#F4F6FB}
+#how ol{margin:18px 0;padding-left:22px}
+.need{margin:0;padding:12px 16px;border-radius:14px;background:#1B1F2E;font-size:15px}
+.done{color:#F4F6FB;margin:16px 0 0}
+[hidden]{display:none !important}
 </style>
 </head>
 <body>
@@ -31,29 +45,72 @@ ol li{margin-bottom:6px}
 
 <h1 id="h">Getting your unlock code…</h1>
 <p id="lead" class="muted">This takes a second.</p>
-<div id="got" class="card" hidden>
-  <div class="muted">Your unlock code</div>
+<div id="got" hidden>
+<p class="todo">Two quick steps to switch it on:</p>
+
+<section class="card">
+  <h2 class="step"><span>1</span>Copy your unlock code</h2>
   <div class="code" id="code"></div>
-  <button class="btn" id="copy" type="button">Copy code</button>
-  <p class="muted" style="margin:14px 0 0;font-size:14px"><strong style="color:#F4F6FB">Screenshot or save this code.</strong> It works on up to 3 devices, and you'll need it to unlock each one. Stripe has also emailed you a receipt<span id="em"></span>.</p>
-</div>
-<div id="how" hidden>
-<h2>Unlock Unspoilt with it</h2>
-<ol>
-  <li><strong style="color:#F4F6FB">Android:</strong> open the Unspoilt app, tap <em>I have a code</em>, paste it and tap <em>Unlock</em>.</li>
-  <li><strong style="color:#F4F6FB">Computer:</strong> click the Unspoilt icon in your browser's toolbar, click <em>I have a code</em>, paste it and click <em>Unlock</em>.</li>
-  <li><strong style="color:#F4F6FB">iPhone:</strong> on YouTube or TikTok, tap your Unspoilt bookmark, tap the round <em>U</em> button, paste the code and tap <em>Unlock</em>.</li>
-</ol>
-<p class="muted">Need to cancel, change your card or get receipts? <a href="manage.html">Manage your plan</a>.</p>
+  <button class="btn wide" id="copy" type="button">Copy code</button>
+  <p class="muted small">Take a screenshot too. You'll need this code again if you change phone, and it works on up to 3 of your devices. Stripe may also email you a receipt<span id="em"></span>.</p>
+</section>
+
+<section class="card" id="how">
+  <h2 class="step"><span>2</span>Enter it in Unspoilt</h2>
+  <div class="tabs" role="group" aria-label="Where do you use Unspoilt?">
+    <button type="button" data-d="android">Android</button>
+    <button type="button" data-d="iphone">iPhone</button>
+    <button type="button" data-d="computer">Computer</button>
+  </div>
+
+  <div data-p="android" hidden>
+    <ol>
+      <li>Leave this page and open the <strong>Unspoilt app</strong> on your phone.</li>
+      <li>At the top, tap <strong>I have a code</strong>.</li>
+      <li>Paste your code and tap <strong>Unlock</strong>.</li>
+    </ol>
+    <p class="need">Don't have the app yet? <a href="https://github.com/Luke129638/unspoilt/releases/latest/download/Unspoilt-Android-test.apk">Download it for Android</a>, then follow the <a href="./#download">install steps</a>.</p>
+  </div>
+  <div data-p="iphone" hidden>
+    <ol>
+      <li>Open <strong>YouTube or TikTok in Safari</strong>.</li>
+      <li>Open your bookmarks and tap <strong>Unspoilt</strong>.</li>
+      <li>Tap the round <strong>U</strong> button, paste your code and tap <strong>Unlock</strong>.</li>
+    </ol>
+    <p class="need">Haven't set it up yet? <a href="./#download">Set up Unspoilt on iPhone</a> first. It takes about a minute.</p>
+  </div>
+  <div data-p="computer" hidden>
+    <ol>
+      <li>Click the <strong>Unspoilt icon</strong> in your browser's toolbar. If you can't see it, click the puzzle piece first.</li>
+      <li>Click <strong>I have a code</strong>.</li>
+      <li>Paste your code and click <strong>Unlock</strong>.</li>
+    </ol>
+    <p class="need">Don't have it yet? <a href="https://github.com/Luke129638/unspoilt/releases/latest/download/unspoilt-chrome-edge-opera.zip">Download it for your computer</a>, then follow the <a href="./#download">install steps</a>.</p>
+  </div>
+  <p class="done">When your plan shows as active, you're protected. Add your films and start scrolling.</p>
+</section>
+
+<p class="muted">Stuck? Email <a href="mailto:hello@getunspoilt.com">hello@getunspoilt.com</a>. Need to cancel, change your card or get receipts? <a href="manage.html">Manage your plan</a>.</p>
 </div>
 
 </main>
 <script>
 function apiBase(){ return fetch('api.txt',{cache:'no-cache'}).then(function(r){return r.text();}).then(function(t){ t=t.trim().replace(/\/$/,''); if(!/^https:\/\/[a-z0-9.-]+$/i.test(t)) throw new Error('Payments are not set up yet.'); return t; }); }
 (function(){
+  // Open the steps for the device they're on; they can pick another.
+  var tabs = document.querySelectorAll('.tabs button'), ua = navigator.userAgent;
+  function show(d){
+    for (var i = 0; i < tabs.length; i++) tabs[i].setAttribute('aria-pressed', tabs[i].getAttribute('data-d') === d ? 'true' : 'false');
+    var ps = document.querySelectorAll('[data-p]');
+    for (var j = 0; j < ps.length; j++) ps[j].hidden = ps[j].getAttribute('data-p') !== d;
+  }
+  for (var k = 0; k < tabs.length; k++) tabs[k].onclick = function(){ show(this.getAttribute('data-d')); };
+  show(/Android/i.test(ua) ? 'android' : /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'iphone' : 'computer');
+})();
+(function(){
   var id = new URLSearchParams(location.search).get('session_id') || '';
   var h = document.getElementById('h'), lead = document.getElementById('lead');
-  function fail(m){ h.textContent = 'Something went wrong'; lead.textContent = m + ' Your payment is safe: refresh this page, or contact us with your Stripe receipt and we will send your code.'; }
+  function fail(m){ h.textContent = 'Something went wrong'; lead.textContent = m + ' Your payment is safe: refresh this page, or email hello@getunspoilt.com with your Stripe receipt and we will send your code.'; }
   if (!/^cs_[A-Za-z0-9_]+$/.test(id)) return fail('This page needs the link from your Stripe payment.');
   var tries = 0;
   function go(){
@@ -66,9 +123,9 @@ function apiBase(){ return fetch('api.txt',{cache:'no-cache'}).then(function(r){
       lead.textContent = x.d.plan === 'monthly' ? 'Your monthly plan is active and renews automatically. Cancel any time.' : 'Your one-month pass is active for 31 days. Nothing renews.';
       document.getElementById('code').textContent = x.d.code;
       if (x.d.email) document.getElementById('em').textContent = ' at ' + x.d.email;
-      document.getElementById('got').hidden = false; document.getElementById('how').hidden = false;
+      document.getElementById('got').hidden = false;
       var b = document.getElementById('copy');
-      b.onclick = function(){ navigator.clipboard.writeText(x.d.code).then(function(){ b.textContent = 'Copied'; }, function(){ b.textContent = 'Select and copy the code above'; }); };
+      b.onclick = function(){ navigator.clipboard.writeText(x.d.code).then(function(){ b.textContent = 'Copied. Now do step 2 below'; }, function(){ b.textContent = 'Select and copy the code above'; }); };
     }).catch(function(e){ fail(e.message || 'We could not reach the payment server.'); });
   }
   go();
