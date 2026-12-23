@@ -20,6 +20,9 @@ a:focus-visible,button:focus-visible{outline:2px solid #F4F6FB;outline-offset:3p
 .u-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
 .u-steps li{margin:0 0 10px;padding-left:4px}
 .u-steps li::marker{color:#8C99FF;font-weight:600}
+.u-demo{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:56px;align-items:center}
+.u-demo video{display:block;width:340px;max-width:100%;height:auto;border-radius:28px;border:1px solid rgba(90,107,255,.5);box-shadow:0 0 60px -14px rgba(70,85,240,.95);background:#0A0C12}
+@media (max-width:760px){.u-demo{grid-template-columns:minmax(0,1fr);gap:32px}.u-demo video{margin:0 auto}}
 @media (max-width:960px){.u-grid3{grid-template-columns:minmax(0,1fr)}.u-hero-title{font-size:46px !important}}
 </style>
 
@@ -54,12 +57,29 @@ a:focus-visible,button:focus-visible{outline:2px solid #F4F6FB;outline-offset:3p
       <p style="margin: 0; max-width: 640px; font-size: 20px; line-height: 1.55; color: #9CA3B5">Unspoilt covers spoilers for the films you haven’t seen yet: inside the TikTok and YouTube apps on Android, and on the websites everywhere else.</p>
       <div style="display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; margin-top: 6px">
         <a href="#plans" style="display: inline-flex; align-items: center; min-height: 56px; padding: 0 30px; border-radius: 999px; background: #5A6BFF; color: #080A14; text-decoration: none; font-size: 17px; font-weight: 600; box-shadow: 0 14px 34px -12px rgba(70,85,240,1)">Try free for 7 days</a>
-        <a href="#how" style="display: inline-flex; align-items: center; min-height: 56px; padding: 0 30px; border-radius: 999px; background: #11141D; border: 1px solid rgba(244,246,251,0.22); color: #F4F6FB; text-decoration: none; font-size: 17px; font-weight: 500">How it works</a>
+        <a href="#demo" style="display: inline-flex; align-items: center; min-height: 56px; padding: 0 30px; border-radius: 999px; background: #11141D; border: 1px solid rgba(244,246,251,0.22); color: #F4F6FB; text-decoration: none; font-size: 17px; font-weight: 500">Watch the demo</a>
       </div>
     </div>
   </section>
 
   <!-- How it works -->
+  <!-- Demo video -->
+  <section id="demo" style="max-width: 1160px; margin: 0 auto; padding: 96px 24px 0">
+    <div class="u-demo">
+      <div>
+        <h2 style="margin: 0 0 14px; font-size: 44px; line-height: 1.08; font-weight: 800; letter-spacing: -0.035em">Watch it work</h2>
+        <p style="margin: 0 0 24px; max-width: 480px; font-size: 18px; line-height: 1.6; color: #9CA3B5">22 seconds, no sound, and no real spoilers. We made up a film for the demo.</p>
+        <ul class="u-steps" style="margin: 0; padding-left: 20px; max-width: 480px; font-size: 18px; line-height: 1.6; color: #D9DDE8">
+          <li>Add a film you haven’t seen.</li>
+          <li>Comment sections with spoilers get covered. Clean ones stay open.</li>
+          <li>Turn on Bunker mode to black out whole videos about it.</li>
+        </ul>
+        <p style="margin: 20px 0 0; max-width: 480px; font-size: 15px; line-height: 1.6; color: #9CA3B5">This shows the Android app. On computers and iPhone, Unspoilt works on the YouTube and TikTok websites and looks a little different.</p>
+      </div>
+      <video id="demoVideo" src="demo.mp4" poster="demo-poster.jpg" width="720" height="1280" muted loop playsinline controls preload="none" aria-label="Demo of Unspoilt on Android, with no sound. A film is added, a comment section with spoilers is covered, a clean one stays open, and Bunker mode blacks out a video about the film."></video>
+    </div>
+  </section>
+
   <section id="how" style="max-width: 1160px; margin: 0 auto; padding: 96px 24px 40px">
     <h2 style="margin: 0 0 12px; font-size: 44px; line-height: 1.08; font-weight: 800; letter-spacing: -0.035em">Three ways to stay unspoilt</h2>
     <p style="margin: 0 0 40px; max-width: 620px; font-size: 18px; line-height: 1.6; color: #9CA3B5">Tell Unspoilt which films you haven’t seen. It fills in the characters, cast and franchise for you.</p>
@@ -145,6 +165,20 @@ a:focus-visible,button:focus-visible{outline:2px solid #F4F6FB;outline-offset:3p
     <span>Not affiliated with TikTok, YouTube, Marvel or Disney.</span>
   </footer>
 </div>
+
+<script>
+(function(){
+  // Play the silent demo while it's on screen, unless the person prefers less motion or paused it.
+  var v = document.getElementById('demoVideo'), auto = false, stopped = false;
+  if (!v || !window.IntersectionObserver || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  v.addEventListener('pause', function(){ if (!auto) stopped = true; auto = false; });
+  v.addEventListener('play', function(){ stopped = false; });
+  new IntersectionObserver(function(e){
+    if (e[0].isIntersecting) { if (!stopped) { var p = v.play(); if (p) p.catch(function(){}); } }
+    else if (!v.paused) { auto = true; v.pause(); }
+  }, { threshold: 0.35 }).observe(v);
+})();
+</script>
 
 <script>
 try{new Image().src='https://github.com/Luke129638/unspoilt/releases/latest/download/site-visit.gif?t='+Date.now();}catch(e){}
