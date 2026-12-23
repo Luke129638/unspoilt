@@ -1,6 +1,7 @@
 // Unspoilt payments: a Cloudflare Worker between the apps and Stripe.
 //
-//   GET  /checkout?plan=pass|monthly   -> Stripe Checkout (GBP 5 for one month, or GBP 3 a month)
+//   GET  /checkout?plan=pass|monthly   -> Stripe Checkout (GBP 5 for one month, or GBP 3 a month
+//                                         after a 7-day free trial, card taken up front)
 //   GET  /claim?session_id=cs_...      -> after paying: the person's unlock code
 //   GET  /check?code=XXXX-XXXX-XXXX&device=<random id>
 //                                      -> {active, plan, until} for an app to unlock
@@ -23,6 +24,7 @@
 export const SITE = "https://getunspoilt.com";
 export const MAX_DEVICES = 3;
 const PASS_DAYS = 31;
+export const TRIAL_DAYS = 7;
 const DAY = 86400;
 const CODE_RE = /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/;
 const DEVICE_RE = /^[A-Za-z0-9_-]{8,64}$/;
@@ -109,7 +111,8 @@ export async function entitlement(env, customer, now) {
     const end = s.current_period_end || (s.items && s.items.data && s.items.data[0] && s.items.data[0].current_period_end) || 0;
     // past_due: Stripe is retrying the card; keep it working for 3 more days.
     const until = s.status === "past_due" ? end + 3 * DAY : end;
-    if (until > best.until) best = { active: true, plan: "monthly", until, cancelling: !!s.cancel_at_period_end };
+    const cancelling = !!(s.cancel_at_period_end || s.cancel_at);
+    if (until > best.until) best = { active: true, plan: "monthly", until, cancelling, trial: s.status === "trialing" };
   }
   return best;
 }
@@ -117,6 +120,7 @@ export async function entitlement(env, customer, now) {
 // ---------- Routes ----------
 
 export const CONSENT_TEXT = "I agree to the [Terms](https://getunspoilt.com/terms.html) and want Unspoilt to start straight away. I understand that I lose my 14-day right to cancel once I get my unlock code. This doesn't affect my rights if Unspoilt doesn't work.";
+export const TRIAL_CONSENT_TEXT = "I agree to the [Terms](https://getunspoilt.com/terms.html) and want my free trial to start straight away. I understand that my card is charged £3 after 7 days, and then every month, unless I cancel first.";
 const CONSENT_FALLBACK = "By paying, you agree to the Terms (getunspoilt.com/terms.html), ask for Unspoilt to start straight away, and accept that your 14-day right to cancel ends once you get your unlock code.";
 
 async function checkout(env, url) {
@@ -131,24 +135,28 @@ async function checkout(env, url) {
     allow_promotion_codes: "true",
     billing_address_collection: "auto",
     "custom_text[submit][message]": plan === "monthly"
-      ? "£3 every month until you cancel. Cancel any time at getunspoilt.com/manage.html and you won't be charged again."
+      ? "Free for 7 days, then £3 every month until you cancel. Cancel at getunspoilt.com/manage.html before the 7 days are up and you won't pay anything."
       : "£5 once for 31 days. It doesn't renew.",
     "metadata[plan]": plan
   };
   if (plan === "pass") params.customer_creation = "always";
+  else {
+    params["subscription_data[trial_period_days]"] = TRIAL_DAYS;
+    params.payment_method_collection = "always"; // the card is saved now and first charged after the trial
+  }
   // A required tick box: the buyer asks for access straight away and accepts that their
   // 14-day right to cancel ends (Consumer Contracts Regulations 2013, reg. 37).
   // Stripe only allows it once a terms URL is saved in the Stripe dashboard, so fall back
   // to the plain message rather than breaking checkout.
   const consent = {
     "consent_collection[terms_of_service]": "required",
-    "custom_text[terms_of_service_acceptance][message]": CONSENT_TEXT
+    "custom_text[terms_of_service_acceptance][message]": plan === "monthly" ? TRIAL_CONSENT_TEXT : CONSENT_TEXT
   };
   let session;
   try {
     session = await stripe(env, "POST", "checkout/sessions", Object.assign({}, params, consent));
   } catch (e) {
-    params["custom_text[submit][message]"] += " " + CONSENT_FALLBACK;
+    params["custom_text[submit][message]"] += " " + (plan === "monthly" ? "By continuing, you agree to the Terms (getunspoilt.com/terms.html)." : CONSENT_FALLBACK);
     session = await stripe(env, "POST", "checkout/sessions", params);
   }
   return Response.redirect(session.url, 303);
@@ -283,7 +291,7 @@ export default {
       if (url.pathname === "/claim") return await claim(env, url, now);
       if (url.pathname === "/check") return await check(env, url, now);
       if (url.pathname === "/portal") return await portal(env, url);
-      if (url.pathname === "/") return json({ ok: true, service: "Unspoilt payments" });
+      if (url.pathname === "/") return json({ ok: true, service: "Unspoilt payments", trialDays: TRIAL_DAYS });
       return json({ error: "Not found" }, 404);
     } catch (e) {
       return json({ error: "Something went wrong talking to Stripe. Please try again.", detail: String(e.message || e).slice(0, 200) }, 502);

@@ -211,7 +211,7 @@ public class SpoilerShieldService extends AccessibilityService {
         }
         if (!unlocked && now - pausedToastAt > 6 * 3600_000L) {
             pausedToastAt = now;
-            android.widget.Toast.makeText(this, "Unspoilt is paused: your free week is over. Open Unspoilt to unlock.", android.widget.Toast.LENGTH_LONG).show();
+            android.widget.Toast.makeText(this, "Unspoilt is off. Open it to enter your code or start a free trial.", android.widget.Toast.LENGTH_LONG).show();
         }
         return unlocked;
     }

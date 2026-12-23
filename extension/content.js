@@ -325,7 +325,7 @@
     a.target = "_blank";
     a.rel = "noopener";
     a.className = "unspoilt-paused";
-    a.textContent = "Unspoilt is paused: your free week is over. Tap to unlock";
+    a.textContent = "Unspoilt is off: enter your unlock code or start a free trial. Tap here";
     a.setAttribute("style", "position:fixed;left:16px;bottom:16px;z-index:2147483647;padding:10px 16px;border-radius:999px;background:#11141D;color:#F4F6FB;border:1px solid rgba(110,125,255,.55);box-shadow:0 0 24px -6px rgba(90,107,255,.9);font:600 13px Inter,system-ui,sans-serif;text-decoration:none");
     document.body.appendChild(a);
     setTimeout(() => a.remove(), 12000);

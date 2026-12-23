@@ -44,7 +44,7 @@ public class AccessTest {
             String name = (String) c.get("name");
             assertEquals(name, c.get("kind"), r.kind);
             assertEquals(name, ((Number) c.get("daysLeft")).intValue(), (Object) r.daysLeft);
-            assertEquals(name, !"paused".equals(c.get("kind")), (Object) r.unlocked);
+            assertEquals(name, !("paused".equals(c.get("kind")) || "new".equals(c.get("kind"))), (Object) r.unlocked);
         }
     }
 

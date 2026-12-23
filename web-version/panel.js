@@ -30,10 +30,11 @@
 
     // Plan: free week, beta, paid or paused, with a box for the unlock code.
     const a = self.unspoiltAccess(s, Date.now());
-    const plan = el("div", "unspoilt-plan" + (a.kind === "paused" ? " off" : ""));
+    const plan = el("div", "unspoilt-plan" + (!a.unlocked ? " off" : ""));
     plan.append(el("strong", "", self.unspoiltAccessText(a)));
+    if (a.kind === "new") plan.append(el("div", "unspoilt-hint", "Add a card on our website to get your unlock code. Free for 7 days, then £3 a month unless you cancel."));
     if (a.kind !== "paid") {
-      const buy = el("a", "unspoilt-btn unspoilt-buy", "Get Unspoilt · from £3");
+      const buy = el("a", "unspoilt-btn unspoilt-buy", a.kind === "new" ? "Try free for 7 days" : "Get Unspoilt · from £3");
       buy.href = self.UNSPOILT_PLANS_URL;
       buy.target = "_blank";
       buy.rel = "noopener";

@@ -286,7 +286,10 @@ self.unspoiltAccess = function (s, now) {
   if (s.betaUser && now < self.UNSPOILT_BETA_UNTIL) {
     return { unlocked: true, kind: "beta", until: self.UNSPOILT_BETA_UNTIL, daysLeft: Math.ceil((self.UNSPOILT_BETA_UNTIL - now) / UNSPOILT_DAY) };
   }
-  const start = s.trialStart || now; // not recorded yet: the trial is just starting
+  // The free trial now starts on the website with a card, so new installs need a code.
+  // Only people who installed before that (they have trialStart) still get their free week.
+  if (!s.trialStart) return { unlocked: false, kind: "new", until: 0, daysLeft: 0 };
+  const start = s.trialStart;
   const end = start + self.UNSPOILT_TRIAL_DAYS * UNSPOILT_DAY;
   if (now < end) return { unlocked: true, kind: "trial", until: end, daysLeft: Math.ceil((end - now) / UNSPOILT_DAY) };
   return { unlocked: false, kind: "paused", until: end, daysLeft: 0, expiredPlan: lic && lic.plan };
@@ -295,18 +298,22 @@ self.unspoiltAccess = function (s, now) {
 // A short line for the popup, panel and app.
 self.unspoiltAccessText = function (a) {
   const date = (ms) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+  if (a.kind === "paid" && a.plan === "trial") return "Free trial · £3 a month from " + date(a.until);
+  if (a.kind === "paid" && a.plan === "ending") return "Cancelled · works until " + date(a.until);
+  if (a.kind === "new") return "Start your 7-day free trial";
   if (a.kind === "paid") return a.plan === "monthly" ? "Unspoilt monthly · renews " + date(a.until) : "Unspoilt one-month pass · until " + date(a.until);
   if (a.kind === "beta") return "Beta tester · free until 31 January";
   if (a.kind === "trial") return "Free trial · " + a.daysLeft + (a.daysLeft === 1 ? " day" : " days") + " left";
   return "Paused · your free week is over";
 };
 
-// Records when the trial starts, and marks people who had Unspoilt before payments as beta users.
+// Marks people who had Unspoilt before payments as beta users. Every version since payments
+// saves a deviceId, so data without one can only come from the beta.
 self.unspoiltStartTrial = function (s, hadDataBefore, now) {
   const patch = {};
-  if (!s.trialStart) {
+  if (!s.trialStart && !s.deviceId && hadDataBefore && now < self.UNSPOILT_BETA_UNTIL) {
     patch.trialStart = now;
-    if (hadDataBefore && now < self.UNSPOILT_BETA_UNTIL) patch.betaUser = true;
+    patch.betaUser = true;
   }
   if (!s.deviceId) patch.deviceId = self.unspoiltRandomId();
   return patch;
@@ -336,7 +343,7 @@ self.unspoiltCheckCode = async function (code, deviceId) {
   if (d.reason === "code") throw new Error("That code wasn't recognised. Check it and try again.");
   if (d.reason === "devices") throw new Error("That code is already used on 3 devices.");
   if (d.error) throw new Error(d.error);
-  return { code: String(code).toUpperCase().trim(), active: !!d.active, plan: d.plan || null, until: (d.until || 0) * 1000, checkedAt: Date.now() };
+  return { code: String(code).toUpperCase().trim(), active: !!d.active, plan: d.cancelling ? "ending" : d.trial ? "trial" : d.plan || null, until: (d.until || 0) * 1000, checkedAt: Date.now() };
 };
 
 // Re-checks a saved code about twice a day (renewals, cancellations). Returns a new license or null.
