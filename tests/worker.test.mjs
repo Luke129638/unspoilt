@@ -20,7 +20,11 @@ function fakeStripe(url, init) {
   const body = init.body ? Object.fromEntries(new URLSearchParams(init.body)) : {};
   const ok = (d) => new Response(JSON.stringify(d), { status: 200 });
   if (p === "prices") return ok({ data: [{ id: u.searchParams.get("lookup_keys[]") === "unspoilt_monthly" ? "price_m" : "price_p" }] });
-  if (p === "checkout/sessions" && method === "POST") return ok({ url: "https://checkout.stripe.com/c/pay/test#" + body["line_items[0][price]"] + "|" + body.mode });
+  if (p === "checkout/sessions" && method === "POST") {
+    db.lastCheckout = body;
+    if (db.noTermsUrl && body["consent_collection[terms_of_service]"]) return new Response(JSON.stringify({ error: { message: "You must set your terms of service URL" } }), { status: 400 });
+    return ok({ url: "https://checkout.stripe.com/c/pay/test#" + body["line_items[0][price]"] + "|" + body.mode });
+  }
   if (p.startsWith("checkout/sessions/")) return ok(db.sessions[p.split("/")[2]]);
   if (p === "customers/search") {
     if (db.searchLag) return ok({ data: [] }); // Stripe's search hasn't caught up yet
@@ -52,6 +56,11 @@ let r = await call("/checkout?plan=monthly"), k;
 check("monthly checkout redirects to Stripe as a subscription", r.status === 303 && r.headers.get("location").includes("price_m|subscription"));
 r = await call("/checkout?plan=pass");
 check("one-month checkout is a one-off payment", r.headers.get("location").includes("price_p|payment"));
+check("checkout asks for the 14-day waiver tick box", db.lastCheckout["consent_collection[terms_of_service]"] === "required" && /lose my 14-day right to cancel/.test(db.lastCheckout["custom_text[terms_of_service_acceptance][message]"]));
+db.noTermsUrl = true;
+r = await call("/checkout?plan=monthly");
+check("checkout still works before a terms URL is saved in Stripe", r.status === 303 && !db.lastCheckout["consent_collection[terms_of_service]"] && /14-day right to cancel/.test(db.lastCheckout["custom_text[submit][message]"]) && /Cancel any time/.test(db.lastCheckout["custom_text[submit][message]"]));
+db.noTermsUrl = false;
 
 // One-month pass
 db.customers.cus_1 = { id: "cus_1", email: "a@example.com", metadata: {} };

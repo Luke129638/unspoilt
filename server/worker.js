@@ -116,6 +116,9 @@ export async function entitlement(env, customer, now) {
 
 // ---------- Routes ----------
 
+export const CONSENT_TEXT = "I agree to the [Terms](https://getunspoilt.com/terms.html) and want Unspoilt to start straight away. I understand that I lose my 14-day right to cancel once I get my unlock code. This doesn't affect my rights if Unspoilt doesn't work.";
+const CONSENT_FALLBACK = "By paying, you agree to the Terms (getunspoilt.com/terms.html), ask for Unspoilt to start straight away, and accept that your 14-day right to cancel ends once you get your unlock code.";
+
 async function checkout(env, url) {
   const plan = url.searchParams.get("plan") === "monthly" ? "monthly" : "pass";
   const price = await priceFor(env, plan);
@@ -127,11 +130,27 @@ async function checkout(env, url) {
     cancel_url: SITE + "/#plans",
     allow_promotion_codes: "true",
     billing_address_collection: "auto",
-    "custom_text[submit][message]": "Unspoilt starts working as soon as you pay, so you agree that the 14-day cancellation period ends once you've got your unlock code. Monthly plans can be cancelled any time.",
+    "custom_text[submit][message]": plan === "monthly"
+      ? "£3 every month until you cancel. Cancel any time at getunspoilt.com/manage.html and you won't be charged again."
+      : "£5 once for 31 days. It doesn't renew.",
     "metadata[plan]": plan
   };
   if (plan === "pass") params.customer_creation = "always";
-  const session = await stripe(env, "POST", "checkout/sessions", params);
+  // A required tick box: the buyer asks for access straight away and accepts that their
+  // 14-day right to cancel ends (Consumer Contracts Regulations 2013, reg. 37).
+  // Stripe only allows it once a terms URL is saved in the Stripe dashboard, so fall back
+  // to the plain message rather than breaking checkout.
+  const consent = {
+    "consent_collection[terms_of_service]": "required",
+    "custom_text[terms_of_service_acceptance][message]": CONSENT_TEXT
+  };
+  let session;
+  try {
+    session = await stripe(env, "POST", "checkout/sessions", Object.assign({}, params, consent));
+  } catch (e) {
+    params["custom_text[submit][message]"] += " " + CONSENT_FALLBACK;
+    session = await stripe(env, "POST", "checkout/sessions", params);
+  }
   return Response.redirect(session.url, 303);
 }
 
