@@ -61,6 +61,25 @@ var unspoiltStart = function () {
     return null;
   };
 
+  // Like first(), but for the video being looked at. Sites keep the page you just left in the
+  // document, hidden, and a feed holds many videos at once: skip hidden ones, then take the one
+  // nearest the middle of the screen.
+  const itemSelector = rule.items.join(",");
+  const laidOut = (el) => el.getClientRects().length > 0 || [...el.children].some((c) => c.getClientRects().length > 0);
+  const onScreen = (selectors) => {
+    if (!root.getClientRects().length) return first(selectors); // the page itself isn't laid out
+    const middle = self.innerHeight / 2;
+    const distance = (el) => {
+      const r = (el.closest(itemSelector) || el).getBoundingClientRect();
+      return Math.max(r.top - middle, middle - r.bottom, 0);
+    };
+    for (const sel of selectors) {
+      const found = [...document.querySelectorAll(sel)].filter(laidOut);
+      if (found.length) return found.reduce((a, b) => (distance(b) < distance(a) ? b : a));
+    }
+    return null;
+  };
+
   // Everything readable about a video tile: visible text plus link labels.
   function itemText(el) {
     let text = el.textContent || "";
@@ -75,7 +94,7 @@ var unspoiltStart = function () {
 
   function pageContext() {
     for (const sel of rule.context) {
-      const el = document.querySelector(sel);
+      const el = sel === "title" ? document.querySelector(sel) : onScreen([sel]);
       const t = el && (el.textContent || "").trim();
       if (t) return t.slice(0, 300);
     }
@@ -166,9 +185,18 @@ var unspoiltStart = function () {
   }
 
   // The video that's open (YouTube watch page, TikTok video page).
+  let lastAbout = null, lastAboutText = "", lastAboutUrl = "";
   function scanPlayer() {
-    const about = first(rule.player.about);
+    let about = onScreen(rule.player.about);
+    // Title tucked away but still the same page: it's still about the same video.
+    if (!about && lastAbout && lastAbout.isConnected && lastAboutUrl === location.href) about = lastAbout;
     const aboutText = about ? itemText(about) : "";
+    if (about !== lastAbout || aboutText !== lastAboutText) {
+      // Remember the address this title first appeared at: the address changes before the old page is hidden.
+      lastAbout = about;
+      lastAboutText = aboutText;
+      lastAboutUrl = location.href;
+    }
     const verdict = aboutText ? broadVerdict(aboutText, settings.watchlist) : { spoiler: false };
     const newKey = verdict.spoiler ? markerOf(aboutText) : "";
 
@@ -181,6 +209,10 @@ var unspoiltStart = function () {
         delete el.dataset.unspoiltText;
       });
     }
+
+    // In a feed, scanItems already covers the whole video: a second cover would need a second tap.
+    const item = about && about.closest(itemSelector);
+    if (item && item.querySelector(rule.player.box.join(","))) return;
 
     const box = first(rule.player.box);
     if (!box || !aboutText) return;
@@ -276,6 +308,7 @@ var unspoiltStart = function () {
   }
 
   function scanComments() {
+    aboutFresh = false;
     for (const el of outermost(rule.text)) {
       const text = textOf(el);
       const previous = el.dataset.unspoiltText;
@@ -346,8 +379,11 @@ var unspoiltStart = function () {
     scheduleScan(); // videos, tiles and the player (Bunker mode)
   }
 
-  let aboutKey = null, aboutValue = false;
+  // Worked out once per pass over the comments, not once per comment (it measures the page).
+  let aboutKey = null, aboutValue = false, aboutFresh = false;
   function pageAboutFilm() {
+    if (aboutFresh) return aboutValue;
+    aboutFresh = true;
     const ctx = pageContext() || "";
     if (ctx !== aboutKey) {
       aboutKey = ctx;
