@@ -31,6 +31,7 @@
   const setOff = (off) => root.classList.toggle("unspoilt-off", off);
 
   const BATCH_SIZE = 25;
+  const AI_MAX_MS = 5000;       // longest a comment stays invisible waiting for the AI check
   let settings = { ...DEFAULTS };
   let verdicts = new Map();     // comment text -> verdict
   let queue = [];               // [{ id, text }]
@@ -358,31 +359,46 @@
     const batch = queue.splice(0, BATCH_SIZE);
     if (queue.length) scheduleFlush();
 
+    // Settings changes replace "verdicts": answers asked for before that no longer count.
+    const round = verdicts;
+    const asked = batch.map(({ id, text }) => ({ id, text, el: waiting.get(id) }));
+    const settle = (results, late) => {
+      if (round !== verdicts) return;
+      for (const { id, text, el } of asked) {
+        waiting.delete(id);
+        const v = results ? results[id] || { spoiler: false } : keywordVerdict(text, settings.watchlist);
+        if (results) verdicts.set(text, v);
+        if (!el || !el.isConnected || el.dataset.unspoiltText !== text || el.classList.contains("unspoilt-hidden")) continue;
+        if (!late) apply(el, v);
+        else if (v.spoiler && !el.classList.contains("unspoilt-revealed")) {
+          clearMarks(el);
+          apply(el, v);
+        }
+      }
+    };
+
+    // Comments are invisible while they wait. If the answer is slow, go by the word list for
+    // now (as when the AI check fails), and still hide any spoilers when the answer comes.
+    let late = false;
+    const timer = setTimeout(() => { late = true; settle(null); }, AI_MAX_MS);
+    const results = await askAi(batch);
+    clearTimeout(timer);
+    if (results || !late) settle(results, late);
+  }
+
+  // -> {id: verdict}, or null if the AI check failed.
+  async function askAi(items) {
     let response;
     inFlight++;
     try {
-      response = await api.runtime.sendMessage({
-        type: "classify",
-        site: siteName,
-        context: pageContext(),
-        items: batch
-      });
+      response = await api.runtime.sendMessage({ type: "classify", site: siteName, context: pageContext(), items });
     } catch (err) {
       response = { error: String((err && err.message) || err) };
     } finally {
       inFlight--;
     }
     if (!response || response.error) stats.aiErrors++;
-
-    for (const { id, text } of batch) {
-      const el = waiting.get(id);
-      waiting.delete(id);
-      const v = response && response.results
-        ? response.results[id] || { spoiler: false }
-        : keywordVerdict(text, settings.watchlist); // AI failed: fall back to keywords
-      if (response && response.results) verdicts.set(text, v);
-      if (el && el.isConnected && el.dataset.unspoiltText === text) apply(el, v);
-    }
+    return (response && response.results) || null;
   }
 
   function resetAll() {
