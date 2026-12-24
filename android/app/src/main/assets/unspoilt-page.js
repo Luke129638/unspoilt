@@ -5,7 +5,7 @@ if (window.__unspoiltLoaded) return;
 window.__unspoiltLoaded = true;
 var unspoiltStart = function () {
   var style = document.createElement("style");
-  style.textContent = "/* Unspoilt on the page: blue-black panels, periwinkle accent, pill buttons, soft blue glow. */\n\n.unspoilt-pending {\n  filter: blur(6px);\n  opacity: 0.5;\n}\n\n.unspoilt-hidden {\n  filter: blur(8px);\n  user-select: none;\n  cursor: pointer;\n}\n\n.unspoilt-badge {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  margin: 4px 0 6px;\n  padding: 6px 14px;\n  border: 1px solid rgba(90, 107, 255, 0.55);\n  border-radius: 999px;\n  background: #11141d;\n  color: #f4f6fb;\n  font: 600 12.5px/1.3 Inter, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif;\n  letter-spacing: -0.005em;\n  box-shadow: 0 0 0 1px rgba(90, 107, 255, 0.12), 0 6px 18px -6px rgba(70, 85, 240, 0.7);\n  cursor: pointer;\n  transition: box-shadow 0.15s, border-color 0.15s;\n}\n\n.unspoilt-badge:hover {\n  border-color: rgba(90, 107, 255, 0.9);\n  box-shadow: 0 0 0 1px rgba(90, 107, 255, 0.25), 0 8px 24px -6px rgba(70, 85, 240, 0.9);\n}\n\n.unspoilt-badge:focus-visible {\n  outline: 2px solid #5a6bff;\n  outline-offset: 2px;\n}\n\n/* ---------- Bunker mode: whole videos ---------- */\n.unspoilt-covered {\n  position: relative !important;\n}\n\n.unspoilt-covered > :not([data-unspoilt-cover]) {\n  filter: blur(18px) !important;\n  pointer-events: none !important;\n}\n\n.unspoilt-cover {\n  position: absolute;\n  inset: 0;\n  z-index: 2000;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 8px;\n  padding: 12px;\n  border-radius: 16px;\n  border: 1px solid rgba(90, 107, 255, 0.32);\n  background:\n    radial-gradient(120% 90% at 50% 120%, rgba(70, 85, 240, 0.55), rgba(70, 85, 240, 0.1) 55%, transparent 75%),\n    #0a0c12;\n  color: #f4f6fb;\n  text-align: center;\n  font: 700 14px/1.3 Inter, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif;\n  letter-spacing: -0.01em;\n  cursor: default;\n}\n\n.unspoilt-cover-why {\n  font-weight: 400;\n  font-size: 12px;\n  color: #9ca3b5;\n}\n\n.unspoilt-cover .unspoilt-badge {\n  margin-top: 4px;\n}\n\n/* The video player: square edges, full black-out with the glow rising from the bottom. */\n.unspoilt-covered-player > .unspoilt-cover {\n  border-radius: 0;\n  border: 0;\n  font-size: 22px;\n  font-weight: 800;\n  letter-spacing: -0.03em;\n  background:\n    radial-gradient(90% 70% at 50% 115%, rgba(70, 85, 240, 0.6), rgba(70, 85, 240, 0.12) 55%, transparent 75%),\n    #0a0c12;\n}\n";
+  style.textContent = "/* Unspoilt on the page: blue-black panels, periwinkle accent, pill buttons, soft blue glow. */\n\n.unspoilt-pending {\n  filter: blur(6px);\n  opacity: 0.5;\n}\n\n.unspoilt-hidden {\n  filter: blur(8px);\n  user-select: none;\n  cursor: pointer;\n}\n\n.unspoilt-badge {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  margin: 4px 0 6px;\n  padding: 6px 14px;\n  border: 1px solid rgba(90, 107, 255, 0.55);\n  border-radius: 999px;\n  background: #11141d;\n  color: #f4f6fb;\n  font: 600 12.5px/1.3 Inter, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif;\n  letter-spacing: -0.005em;\n  box-shadow: 0 0 0 1px rgba(90, 107, 255, 0.12), 0 6px 18px -6px rgba(70, 85, 240, 0.7);\n  cursor: pointer;\n  transition: box-shadow 0.15s, border-color 0.15s;\n}\n\n.unspoilt-badge:hover {\n  border-color: rgba(90, 107, 255, 0.9);\n  box-shadow: 0 0 0 1px rgba(90, 107, 255, 0.25), 0 8px 24px -6px rgba(70, 85, 240, 0.9);\n}\n\n.unspoilt-badge:focus-visible {\n  outline: 2px solid #5a6bff;\n  outline-offset: 2px;\n}\n\n/* ---------- Bunker mode: whole videos ---------- */\n.unspoilt-covered {\n  position: relative !important;\n}\n\n.unspoilt-covered > :not([data-unspoilt-cover]) {\n  /* The cover is opaque, so just don't draw what's behind it. Blurring it made scrolling heavy. */\n  opacity: 0 !important;\n  pointer-events: none !important;\n}\n\n.unspoilt-cover {\n  position: absolute;\n  inset: 0;\n  z-index: 2000;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 8px;\n  padding: 12px;\n  border-radius: 16px;\n  border: 1px solid rgba(90, 107, 255, 0.32);\n  background:\n    radial-gradient(120% 90% at 50% 120%, rgba(70, 85, 240, 0.55), rgba(70, 85, 240, 0.1) 55%, transparent 75%),\n    #0a0c12;\n  color: #f4f6fb;\n  text-align: center;\n  font: 700 14px/1.3 Inter, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif;\n  letter-spacing: -0.01em;\n  cursor: default;\n}\n\n.unspoilt-cover-why {\n  font-weight: 400;\n  font-size: 12px;\n  color: #9ca3b5;\n}\n\n.unspoilt-cover .unspoilt-badge {\n  margin-top: 4px;\n}\n\n/* The video player: square edges, full black-out with the glow rising from the bottom. */\n.unspoilt-covered-player > .unspoilt-cover {\n  border-radius: 0;\n  border: 0;\n  font-size: 22px;\n  font-weight: 800;\n  letter-spacing: -0.03em;\n  background:\n    radial-gradient(90% 70% at 50% 115%, rgba(70, 85, 240, 0.6), rgba(70, 85, 240, 0.12) 55%, transparent 75%),\n    #0a0c12;\n}\n";
   (document.head || document.documentElement).appendChild(style);
 // Runs on YouTube and TikTok pages.
 // - Comments: leak-proof. A style rule added before the page draws anything keeps every
@@ -52,7 +52,18 @@ var unspoiltStart = function () {
   let pageBlockKey = "";
   const stats = { checked: 0, hidden: 0, videos: 0, aiErrors: 0 };
 
-  const textOf = (el) => ((el.innerText ?? el.textContent) || "").trim();
+  // Not innerText: browsers leave invisible text out of it, and comments are invisible
+  // until they're checked. Line breaks count as spaces, so words don't run together.
+  const rawText = (el) => {
+    let t = "";
+    for (const n of el.childNodes) {
+      if (n.nodeType === 3) t += n.data;
+      else if (n.nodeName === "BR") t += "\n";
+      else if (n.nodeType === 1) t += /^(P|DIV|LI)$/.test(n.nodeName) ? "\n" + rawText(n) + "\n" : rawText(n);
+    }
+    return t;
+  };
+  const textOf = (el) => (el.firstElementChild ? rawText(el) : el.textContent || "").trim();
   const first = (selectors) => {
     for (const sel of selectors) {
       const el = document.querySelector(sel);
@@ -91,6 +102,19 @@ var unspoiltStart = function () {
     return (text + " " + labels).replace(/\s+/g, " ").trim().slice(0, 3000);
   }
   const markerOf = (t) => t.length + ":" + t.slice(0, 200);
+  // Which video this is, from its address. Its text changes while you look at it (view counts,
+  // an expanded description), so "Show anyway" is remembered by address where there is one.
+  const videoIn = (url) => {
+    const m = /[?&]v=([\w-]+)|\/(?:shorts|video|photo)\/([\w-]+)/.exec(url || "");
+    return m ? "video:" + (m[1] || m[2]) : "";
+  };
+  const tileKey = (el, marker) => {
+    const a = el.querySelector('a[href*="/watch"],a[href*="/shorts/"],a[href*="/video/"],a[href*="/photo/"]');
+    return (a && videoIn(a.getAttribute("href"))) || marker;
+  };
+  // Unchanged since the last check, and the site hasn't removed half of our cover.
+  const upToDate = (el, marker) => el.dataset.unspoiltItem === marker &&
+    el.classList.contains("unspoilt-covered") === !!el.querySelector(":scope > [data-unspoilt-cover]");
 
   function pageContext() {
     for (const sel of rule.context) {
@@ -133,9 +157,16 @@ var unspoiltStart = function () {
   }
 
   function cover(box, verdict, message, isPlayer) {
-    if (box.querySelector(":scope > [data-unspoilt-cover]")) return;
     box.classList.add("unspoilt-covered");
     if (isPlayer) box.classList.add("unspoilt-covered-player");
+    const reason = (verdict.film ? verdict.film + " · " : "") + (verdict.reason || "");
+    const existing = box.querySelector(":scope > [data-unspoilt-cover]");
+    if (existing) { // keep the same cover up, so it never blinks
+      const w = existing.querySelector(".unspoilt-cover-why");
+      if (w.textContent !== reason) w.textContent = reason;
+      return;
+    }
+    stats.videos++;
 
     const c = document.createElement("div");
     c.className = "unspoilt-cover";
@@ -145,7 +176,7 @@ var unspoiltStart = function () {
     msg.textContent = message;
     const why = document.createElement("div");
     why.className = "unspoilt-cover-why";
-    why.textContent = (verdict.film ? verdict.film + " · " : "") + (verdict.reason || "");
+    why.textContent = reason;
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "unspoilt-badge";
@@ -153,7 +184,7 @@ var unspoiltStart = function () {
     btn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      box.dataset.unspoiltRevealed = box.dataset.unspoiltItem || "1";
+      box.dataset.unspoiltRevealed = box.dataset.unspoiltKey || "1";
       uncover(box);
     });
     // Clicking the cover itself must not open the video underneath.
@@ -166,21 +197,21 @@ var unspoiltStart = function () {
     pauseVideos(box);
   }
 
-  function scanItems() {
+  // onlyNew: just tiles not checked yet, quick enough to run before the browser draws them.
+  function scanItems(onlyNew) {
     for (const el of outermost(rule.items)) {
+      if (onlyNew && el.dataset.unspoiltItem) continue;
       if (el.closest("ytd-comments, #comments, [data-unspoilt-cover]")) continue;
       const t = itemText(el);
       if (!t) continue;
       const marker = markerOf(t);
-      if (el.dataset.unspoiltItem === marker) continue; // unchanged since last check
+      if (upToDate(el, marker)) continue;
+      const key = tileKey(el, marker);
       el.dataset.unspoiltItem = marker;
-      uncover(el);
-      if (el.dataset.unspoiltRevealed === marker) continue; // user chose to show it
+      el.dataset.unspoiltKey = key;
       const v = broadVerdict(t, settings.watchlist);
-      if (v.spoiler) {
-        cover(el, v, "Hidden by Bunker mode", false);
-        stats.videos++;
-      }
+      if (v.spoiler && el.dataset.unspoiltRevealed !== key) cover(el, v, "Hidden by Bunker mode", false);
+      else uncover(el); // clean, or the user chose to show it
     }
   }
 
@@ -198,7 +229,8 @@ var unspoiltStart = function () {
       lastAboutUrl = location.href;
     }
     const verdict = aboutText ? broadVerdict(aboutText, settings.watchlist) : { spoiler: false };
-    const newKey = verdict.spoiler ? markerOf(aboutText) : "";
+    const videoKey = videoIn(location.href) || markerOf(aboutText);
+    const newKey = verdict.spoiler ? videoKey : "";
 
     pageBlock = verdict.spoiler ? verdict : null;
     if (newKey !== pageBlockKey) {
@@ -217,13 +249,12 @@ var unspoiltStart = function () {
     const box = first(rule.player.box);
     if (!box || !aboutText) return;
     const marker = markerOf(aboutText);
-    if (box.dataset.unspoiltItem === marker) return;
+    if (upToDate(box, marker) && box.dataset.unspoiltKey === videoKey) return;
     box.dataset.unspoiltItem = marker;
-    uncover(box);
-    if (verdict.spoiler && box.dataset.unspoiltRevealed !== marker) {
+    box.dataset.unspoiltKey = videoKey;
+    if (verdict.spoiler && box.dataset.unspoiltRevealed !== videoKey) {
       cover(box, verdict, "This video looks related to a film you haven't seen yet", true);
-      stats.videos++;
-    }
+    } else uncover(box);
   }
 
   // ---------- Comments ----------
@@ -307,10 +338,19 @@ var unspoiltStart = function () {
     scheduleFlush();
   }
 
+  // YouTube draws emoji as pictures, so an emoji-only comment has no text. Go by the pictures'
+  // descriptions, or it would never be checked and stay invisible. Only when there are no words
+  // at all (textContent, as innerText leaves out invisible ones).
+  function pictureText(el) {
+    if ((el.textContent || "").trim()) return "";
+    const pictures = [...el.querySelectorAll("img")];
+    return pictures.length ? pictures.map((i) => i.alt).join(" ").trim() || "picture" : "";
+  }
+
   function scanComments() {
     aboutFresh = false;
     for (const el of outermost(rule.text)) {
-      const text = textOf(el);
+      const text = textOf(el) || pictureText(el);
       const previous = el.dataset.unspoiltText;
       if (!text || previous === text) continue; // already handled
       // The user revealed this comment, then expanded it with "Read more": keep it shown.
@@ -357,9 +397,11 @@ var unspoiltStart = function () {
     scanComments();
   }
 
+  // At most every 250 ms. Not restarted by each change: pages change constantly while a
+  // video plays, which would keep putting the check off.
   function scheduleScan() {
-    clearTimeout(scanTimer);
-    scanTimer = setTimeout(scan, 250);
+    if (scanTimer) return;
+    scanTimer = setTimeout(() => { scanTimer = null; scan(); }, 250);
   }
 
   // Comments are checked in the next animation frame: after the site adds them,
@@ -371,7 +413,10 @@ var unspoiltStart = function () {
     frameQueued = true;
     nextFrame(() => {
       frameQueued = false;
-      if (settings.enabled && settings.watchlist.length && self.unspoiltAccess(settings, Date.now()).unlocked) scanComments();
+      if (settings.enabled && settings.watchlist.length && self.unspoiltAccess(settings, Date.now()).unlocked) {
+        if (settings.bunker) scanItems(true);
+        scanComments();
+      }
     });
   }
   function onMutations() {
@@ -440,6 +485,7 @@ var unspoiltStart = function () {
     document.querySelectorAll("[data-unspoilt-item]").forEach((el) => {
       uncover(el);
       delete el.dataset.unspoiltItem;
+      delete el.dataset.unspoiltKey;
       delete el.dataset.unspoiltRevealed;
     });
     verdicts = new Map();
