@@ -125,6 +125,23 @@ function unspoiltPrepared(term) {
   return p;
 }
 
+// Short words like "Thor", "Loki" or "Doom" only count where a word starts inside
+// the hashtag: #Thor, #TeamThor, #thor_love, #2thor, but not #author or #AuthorTok.
+// Longer words keep matching anywhere: #avengersdoomsday.
+function unspoiltTagHit(text, squashed) {
+  if (squashed.length > 5) return true;
+  const lower = (c) => c === c.toLowerCase() && c !== c.toUpperCase();
+  for (const tag of text.match(/#[\p{L}\p{N}_]+/gu) || []) {
+    const t = tag.slice(1), low = t.toLowerCase();
+    if (low.length !== t.length) return true; // rare letters that change length: keep the old, safer behaviour
+    for (let i = low.indexOf(squashed); i >= 0; i = low.indexOf(squashed, i + 1)) {
+      if (i === 0 || !/\p{L}/u.test(t[i - 1])) return true;
+      if (!lower(t[i]) && lower(t[i - 1])) return true;
+    }
+  }
+  return false;
+}
+
 function unspoiltFindTerm(text, terms) {
   const normText = unspoiltNorm(text);
   let hashtags = null;
@@ -135,7 +152,7 @@ function unspoiltFindTerm(text, terms) {
     // Hashtags run words together: #AvengersDoomsday, #marvelstudios
     if (p.squashed.length >= 4 && text && text.indexOf("#") >= 0) {
       if (!hashtags) hashtags = (text.toLowerCase().match(/#[\p{L}\p{N}_]+/gu) || []).map((t) => t.slice(1));
-      if (hashtags.some((h) => h.includes(p.squashed))) return term;
+      if (hashtags.some((h) => h.includes(p.squashed)) && unspoiltTagHit(text, p.squashed)) return term;
     }
   }
   return null;

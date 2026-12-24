@@ -28,6 +28,14 @@ public class SpoilerMatcherTest {
         assertNull(SpoilerMatcher.check("sand dunes and Pauline", dune));
         assertNotNull(SpoilerMatcher.check("paul's eyes!", dune));
     }
+    @Test public void shortWordsInHashtagsNeedAWordStart() {
+        assertNull(SpoilerMatcher.check("new book out #author #AuthorTok #booktok", films));
+        assertNull(SpoilerMatcher.check("#AUTHOR life", films));
+        assertNotNull(SpoilerMatcher.check("#TeamThor forever", films));
+        assertNotNull(SpoilerMatcher.check("#thorlove", films));
+        assertNotNull(SpoilerMatcher.check("#team_loki", films));
+        assertNotNull(SpoilerMatcher.checkBroad("#lovemarvel", films));
+    }
     @Test public void presetsForFranchises() {
         SpoilerMatcher.Film f = SpoilerMatcher.withPresets("The Mandalorian and Grogu", new ArrayList<>());
         assertTrue(f.franchise.contains("Star Wars"));
