@@ -229,6 +229,49 @@ const ytComment = (t) => `<ytd-comment-thread-renderer><ytd-comment-view-model><
   check("Bunker TikTok: related feed video covered", tk[0].classList.contains("unspoilt-covered"));
   check("Bunker TikTok: unrelated feed video untouched", !tk[1].classList.contains("unspoilt-covered"));
 
+  // ---- 9b. Bunker mode follows the video on screen, not the first or last one in the page ----
+  // jsdom has no layout, so give it one: hidden elements have no boxes, feed videos are 800px apart.
+  const layOut = (win) => {
+    win.__scrollY = 0;
+    const rect = (el) => {
+      const feed = [...win.document.querySelectorAll("article")].indexOf(el.closest("article"));
+      const top = feed < 0 ? 0 : feed * 800 - win.__scrollY;
+      return { top, bottom: top + 800, left: 0, right: 100, width: 100, height: 800 };
+    };
+    win.Element.prototype.getBoundingClientRect = function () { return rect(this); };
+    win.Element.prototype.getClientRects = function () { return this.closest("[hidden]") ? [] : [rect(this)]; };
+  };
+  const hiddenIn = (win, sel) => [...win.document.querySelectorAll(sel)].map((e) => e.classList.contains("unspoilt-hidden"));
+  env = makeChrome({ mode: "keywords", bunker: true }, fakeClaude());
+  const post = (d) => `<article data-e2e="recommend-list-item-container"><div class="DivVideoContainer"><video></video></div><div data-e2e="video-desc">${d}</div></article>`;
+  w = loadPage("https://www.tiktok.com/foryou", post("#marvelstudios news") + post("my cat vs the hoover") + post("#mcu theory") + '<div id="panel"></div>', env.pageChrome);
+  layOut(w);
+  const openComments = async (n) => {
+    w.__scrollY = n * 800;
+    w.document.getElementById("panel").innerHTML = `<p data-e2e="comment-level-1">so good ${n}</p>`;
+    await sleep(700);
+    return hiddenIn(w, "#panel p")[0];
+  };
+  check("TikTok feed: comments hidden under a related video", await openComments(0));
+  check("TikTok feed: one cover per video", w.document.querySelectorAll("article:first-child [data-unspoilt-cover]").length === 1);
+  check("TikTok feed: comments readable under an unrelated video", !(await openComments(1)));
+  check("TikTok feed: comments hidden again under the next related video", await openComments(2));
+
+  env = makeChrome({ mode: "keywords", bunker: true }, fakeClaude());
+  w = loadPage("https://www.youtube.com/watch?v=old", `<ytd-watch-flexy><ytd-watch-metadata><h1>MCU breakdown</h1></ytd-watch-metadata></ytd-watch-flexy><div id="comments">${ytComment("wow")}</div>`, env.pageChrome);
+  layOut(w);
+  await sleep(700);
+  w.document.querySelector("ytd-watch-metadata").hidden = true;
+  w.__unspoilt.scan();
+  check("YouTube: comments stay hidden if only the title is tucked away", hiddenIn(w, "#content-text")[0]);
+  w.document.querySelector("ytd-watch-metadata").hidden = false;
+  w.history.pushState({}, "", "/shorts/new");
+  w.__unspoilt.scan(); // the address changes a moment before the old page is hidden
+  w.document.querySelector("ytd-watch-flexy").hidden = true;
+  w.document.getElementById("comments").innerHTML = ytComment("nice pasta");
+  await sleep(700);
+  check("YouTube: comments readable on the next, unrelated Short", !hiddenIn(w, "#content-text")[0]);
+
   // ---- 10. Upgrade from v0.1 + word suggestions ----
   env = makeChrome({ apiKey: "sk", watchlist: [{ title: "Avengers: Doomsday", keywords: ["Doctor Doom"] }, { title: "The Mandalorian and Grogu", keywords: [] }] }, fakeClaude());
   await env.bgCtx.__unspoiltBg.upgradeWatchlist();
