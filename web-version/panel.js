@@ -18,6 +18,10 @@
 
   async function render() {
     const s = await api.storage.local.get(DEFAULTS);
+    self.unspoiltKeepDrafts(panel, () => draw(s));
+  }
+
+  function draw(s) {
     panel.textContent = "";
 
     const head = el("div", "unspoilt-panel-head");
@@ -41,6 +45,7 @@
       const code = el("input");
       code.placeholder = "Unlock code, e.g. ABCD-EFGH-JKLM";
       code.maxLength = 20;
+      code.dataset.unspoiltDraft = "code";
       const go = el("button", "unspoilt-link", "Unlock");
       go.type = "button";
       const msg = el("div", "unspoilt-hint", "");
@@ -88,10 +93,13 @@
       item.append(top);
       const ed = el("div");
       ed.hidden = true;
+      ed.dataset.unspoiltEditor = "";
       const kw = el("textarea");
       kw.value = (film.keywords || []).join(", ");
+      kw.dataset.unspoiltDraft = "words:" + film.title;
       const fr = el("textarea");
       fr.value = (film.franchise || []).join(", ");
+      fr.dataset.unspoiltDraft = "bunker:" + film.title;
       const save = el("button", "unspoilt-btn", "Save words");
       save.type = "button";
       ed.append(el("div", "unspoilt-hint", "Words to block"), kw, el("div", "unspoilt-hint", "Extra words for Bunker mode"), fr, save);
@@ -101,6 +109,7 @@
       save.addEventListener("click", () => {
         const list = s.watchlist.slice();
         list[i] = { ...film, keywords: split(kw.value), franchise: split(fr.value) };
+        ed.hidden = true;
         api.storage.local.set({ watchlist: list }).then(render);
       });
       panel.append(item);
@@ -108,14 +117,20 @@
 
     const title = el("input");
     title.placeholder = "Add a film, e.g. Avengers: Secret Wars";
+    title.dataset.unspoiltDraft = "title";
     const add = el("button", "unspoilt-btn", "Add film");
     add.type = "button";
     add.addEventListener("click", () => {
       const t = title.value.trim();
       if (!t) return;
+      title.value = "";
       add.disabled = true;
       add.textContent = "Finding words…";
-      self.unspoiltNewFilm(t, []).then((film) => api.storage.local.set({ watchlist: [...s.watchlist, film] })).then(render);
+      self.unspoiltNewFilm(t, []).then(async (film) => {
+        // The list may have changed while the words were being found.
+        const now = await api.storage.local.get(DEFAULTS);
+        await api.storage.local.set({ watchlist: [...now.watchlist, film] });
+      }).then(render);
     });
     panel.append(title, add);
     panel.append(el("div", "unspoilt-hint", "Settings are saved on this site in this browser. Run Unspoilt again after opening a new tab."));

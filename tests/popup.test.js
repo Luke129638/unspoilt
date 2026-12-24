@@ -20,4 +20,27 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  const tas=d.querySelectorAll("#watchlist li")[1].querySelectorAll("textarea");tas[0].value="Grogu, Mando";
  d.querySelectorAll("#watchlist li")[1].querySelector(".editor > button").click();await wait(20);
  console.log("edited kw:",store.watchlist[1].keywords.join(", "));
- process.exit(0)})();
+ process.exit(await drafts()?1:0)})();
+
+// The daily word-list refresh finishes while someone is using the popup.
+async function drafts(){
+ let fails=0;const check=(n,ok)=>{console.log((ok?"PASS ":"FAIL ")+n);if(!ok)fails++;};
+ const w=new JSDOM(html,{runScripts:"outside-only",url:"chrome-extension://x/popup.html"}).window,d=w.document;
+ const store={deviceId:"d",watchlist:[{title:"Film One",keywords:["one"],franchise:[],auto:{id:"film-one",keywords:["old"],franchise:[],checked:1}},{title:"Film Two",keywords:["two"],franchise:[]}]};
+ w.chrome={storage:{local:{get:async x=>({...x,...store}),set:async p=>Object.assign(store,p)},onChanged:{addListener(){}}},runtime:{sendMessage:async()=>null},tabs:{query:async()=>[]}};
+ let arrive;w.fetch=()=>new Promise(r=>{arrive=()=>r({ok:true,json:async()=>({id:"film-one",title:"Film One",keywords:["old","new"],franchise:[]})});});
+ w.eval(fs.readFileSync(E+"defaults.js","utf8"));w.eval(fs.readFileSync(E+"popup.js","utf8"));await wait(50);
+ const row=(t)=>[...d.querySelectorAll("#watchlist li")].find(li=>li.querySelector(".film").textContent.startsWith(t));
+ const box=(t)=>row(t).querySelector("textarea");
+ row("Film Two").querySelector(".remove").click();await wait(20);
+ row("Film One").querySelector(".link").click();box("Film One").focus();box("Film One").value="one, half typ";box("Film One").setSelectionRange(5,5);
+ arrive();await wait(50);
+ check("popup: the refresh arrived",store.watchlist[0].auto.keywords.includes("new"));
+ check("popup: a film removed during the refresh stays removed",store.watchlist.length===1);
+ check("popup: the open editor stays open with its words",!row("Film One").querySelector(".editor").hidden&&box("Film One").value==="one, half typ");
+ check("popup: typing carries on in the same place",d.activeElement===box("Film One")&&box("Film One").selectionStart===5);
+ check("popup: its button still says Close",row("Film One").querySelector(".link").textContent==="Close");
+ row("Film One").querySelector(".editor > button").click();await wait(20);
+ check("popup: Save words closes the editor and keeps the new list",row("Film One").querySelector(".editor").hidden&&store.watchlist[0].keywords[1]==="half typ"&&store.watchlist[0].auto.keywords.includes("new"));
+ return fails;
+}
