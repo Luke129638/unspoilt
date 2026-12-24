@@ -23,5 +23,13 @@ $("add").onsubmit = async (e) => {
 document.querySelectorAll("[data-t]").forEach((b) => { b.onclick = () => window.unspoilt.open(b.dataset.t); });
 $("back").onclick = () => window.unspoilt.back();
 $("report").onclick = async () => { const ok = await window.unspoilt.report(); $("report").textContent = ok ? "Copied" : "Open a site first"; setTimeout(() => { $("report").textContent = "Copy report"; }, 2000); };
-window.unspoilt.onTab((n) => document.querySelectorAll("[data-t]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.t === n)));
+window.unspoilt.onTab((n, google) => {
+  document.documentElement.style.overflow = n === "films" ? "" : "hidden";
+  if (n !== "films") scrollTo(0, 0); // the bar must stay at the top
+  $("login").hidden = n === "youtube" || google;
+  $("notice").hidden = !google;
+  document.querySelectorAll("[data-t]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.t === n));
+});
+$("login").onclick = $("login2").onclick = () => window.unspoilt.login();
+$("home").onclick = () => window.unspoilt.home();
 window.unspoilt.get().then((x) => { s = x; render(); });

@@ -5,7 +5,9 @@ const fs = require("fs"), path = require("path");
 const PAGE = fs.readFileSync(path.join(__dirname, "unspoilt-page.js"), "utf8");
 const HOMES = { tiktok: "https://www.tiktok.com/", youtube: "https://www.youtube.com/" };
 const TEST_ENDS = Date.UTC(2027, 1, 1); // the test version stops filtering after 31 January 2027
-const BAR = 56;
+const BAR = 56, NOTICE = 60;
+const LOGIN = "https://www.tiktok.com/login"; // TikTok's own list: QR code, phone, email, Facebook...
+const atGoogle = (v) => { try { return new URL(v.webContents.getURL()).hostname === "accounts.google.com"; } catch (_) { return false; } };
 const file = () => path.join(app.getPath("userData"), "settings.json");
 const load = () => { try { return JSON.parse(fs.readFileSync(file(), "utf8")); } catch (_) { return { enabled: true, bunker: false, watchlist: [] }; } };
 
@@ -17,6 +19,11 @@ const inside = (url) => {
     const u = new URL(url);
     return u.protocol === "https:" && ["tiktok.com", "youtube.com", "accounts.google.com", "consent.google.com"].some((h) => u.hostname === h || u.hostname.endsWith("." + h));
   } catch (_) { return false; }
+};
+// Sign-in windows that TikTok opens itself. They need to stay linked to the page to finish.
+const LOGINS = ["facebook.com", "accounts.google.com", "appleid.apple.com"];
+const isLogin = (url) => {
+  try { const u = new URL(url); return u.protocol === "https:" && LOGINS.some((h) => u.hostname === h || u.hostname.endsWith("." + h)); } catch (_) { return false; }
 };
 const outside = (url) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); };
 
@@ -32,10 +39,15 @@ async function setScript(name) {
 
 async function open(name) {
   if (name !== "films" && !views[name]) {
+    const n0 = name;
     const v = views[name] = new WebContentsView({ webPreferences: { partition: "persist:sites", sandbox: true, contextIsolation: true, nodeIntegration: false } });
     v.setBackgroundColor("#000000");
-    v.webContents.setWindowOpenHandler(({ url }) => { if (inside(url)) v.webContents.loadURL(url); else outside(url); return { action: "deny" }; });
-    v.webContents.on("will-navigate", (e) => { if (!inside(e.url)) { e.preventDefault(); outside(e.url); } });
+    v.webContents.setWindowOpenHandler(({ url }) => {
+      if (isLogin(url)) return { action: "allow", overrideBrowserWindowOptions: { width: 520, height: 720, title: "Log in", autoHideMenuBar: true, webPreferences: { partition: "persist:sites", sandbox: true, contextIsolation: true, nodeIntegration: false } } };
+      if (inside(url)) v.webContents.loadURL(url); else outside(url); return { action: "deny" };
+    });
+    v.webContents.on("will-navigate", (e) => { if (!inside(e.url) && !isLogin(e.url)) { e.preventDefault(); outside(e.url); } });
+    v.webContents.on("did-navigate", () => { if (n0 === current) refresh(); });
     win.contentView.addChildView(v);
     try {
       await v.webContents.loadURL("about:blank"); // gives the check a page to attach to
@@ -44,18 +56,24 @@ async function open(name) {
     } catch (err) { console.error(err); }
   }
   current = name;
+  refresh();
+}
+
+// Google decides who can sign in inside other apps; explain it and offer the way back.
+function refresh() {
   layout();
-  bar.webContents.send("tab", name);
+  bar.webContents.send("tab", current, !!(views[current] && atGoogle(views[current])));
 }
 
 function layout() {
   const { width, height } = win.getContentBounds();
-  bar.setBounds({ x: 0, y: 0, width, height: current === "films" ? height : BAR });
+  const top = BAR + (views[current] && atGoogle(views[current]) ? NOTICE : 0);
+  bar.setBounds({ x: 0, y: 0, width, height: current === "films" ? height : top });
   for (const n in views) {
     const on = n === current;
     views[n].setVisible(on);
     views[n].webContents.setAudioMuted(!on);
-    views[n].setBounds({ x: 0, y: BAR, width, height: Math.max(0, height - BAR) });
+    views[n].setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
   }
 }
 
@@ -83,7 +101,13 @@ ipcMain.handle("save", async (e, s) => {
   for (const n in views) { await setScript(n); views[n].webContents.reload(); }
 });
 ipcMain.on("open", (e, n) => { if (fromBar(e) && (n === "films" || HOMES[n])) open(n); });
+ipcMain.on("home", (e) => { if (fromBar(e) && views[current]) views[current].webContents.loadURL(HOMES[current]).catch(() => {}); });
 ipcMain.on("back", (e) => { const v = fromBar(e) && views[current]; if (v && v.webContents.navigationHistory.canGoBack()) v.webContents.navigationHistory.goBack(); });
+ipcMain.on("login", async (e) => {
+  if (!fromBar(e)) return;
+  await open("tiktok");
+  views.tiktok.webContents.loadURL(LOGIN).catch(() => {});
+});
 ipcMain.handle("report", async (e) => {
   const v = fromBar(e) && views[current];
   if (!v) return false;
