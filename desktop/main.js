@@ -38,6 +38,7 @@ async function open(name) {
     v.webContents.on("will-navigate", (e) => { if (!inside(e.url)) { e.preventDefault(); outside(e.url); } });
     win.contentView.addChildView(v);
     try {
+      await v.webContents.loadURL("about:blank"); // gives the check a page to attach to
       await setScript(name); // never load a site without the check in place
       v.webContents.loadURL(HOMES[name]).catch(() => {});
     } catch (err) { console.error(err); }
