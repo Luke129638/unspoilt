@@ -7,7 +7,14 @@ const HOMES = { tiktok: "https://www.tiktok.com/", youtube: "https://www.youtube
 const TEST_ENDS = Date.UTC(2027, 1, 1); // the test version stops filtering after 31 January 2027
 const BAR = 56, NOTICE = 60;
 const LOGIN = "https://www.tiktok.com/login"; // TikTok's own list: QR code, phone, email, Facebook...
-const atGoogle = (v) => { try { return new URL(v.webContents.getURL()).hostname === "accounts.google.com"; } catch (_) { return false; } };
+// "google", "login" or "" for the page a tab is on.
+const loginPage = (v) => {
+  try {
+    const u = new URL(v.webContents.getURL());
+    if (u.hostname === "accounts.google.com") return "google";
+    return /^\/(login|signup|signin|ServiceLogin)\b/.test(u.pathname) ? "login" : "";
+  } catch (_) { return ""; }
+};
 const file = () => path.join(app.getPath("userData"), "settings.json");
 const load = () => { try { return JSON.parse(fs.readFileSync(file(), "utf8")); } catch (_) { return { enabled: true, bunker: false, watchlist: [] }; } };
 
@@ -48,6 +55,7 @@ async function open(name) {
     });
     v.webContents.on("will-navigate", (e) => { if (!inside(e.url) && !isLogin(e.url)) { e.preventDefault(); outside(e.url); } });
     v.webContents.on("did-navigate", () => { if (n0 === current) refresh(); });
+    v.webContents.on("did-navigate-in-page", (_e, _u, main) => { if (main && n0 === current) refresh(); });
     win.contentView.addChildView(v);
     try {
       await v.webContents.loadURL("about:blank"); // gives the check a page to attach to
@@ -62,12 +70,12 @@ async function open(name) {
 // Google decides who can sign in inside other apps; explain it and offer the way back.
 function refresh() {
   layout();
-  bar.webContents.send("tab", current, !!(views[current] && atGoogle(views[current])));
+  bar.webContents.send("tab", current, views[current] ? loginPage(views[current]) : "");
 }
 
 function layout() {
   const { width, height } = win.getContentBounds();
-  const top = BAR + (views[current] && atGoogle(views[current]) ? NOTICE : 0);
+  const top = BAR + (views[current] && loginPage(views[current]) ? NOTICE : 0);
   bar.setBounds({ x: 0, y: 0, width, height: current === "films" ? height : top });
   for (const n in views) {
     const on = n === current;
@@ -102,7 +110,7 @@ ipcMain.handle("save", async (e, s) => {
 });
 ipcMain.on("open", (e, n) => { if (fromBar(e) && (n === "films" || HOMES[n])) open(n); });
 ipcMain.on("home", (e) => { if (fromBar(e) && views[current]) views[current].webContents.loadURL(HOMES[current]).catch(() => {}); });
-ipcMain.on("back", (e) => { const v = fromBar(e) && views[current]; if (v && v.webContents.navigationHistory.canGoBack()) v.webContents.navigationHistory.goBack(); });
+ipcMain.on("back", (e) => { const v = fromBar(e) && views[current]; if (!v) return; if (v.webContents.navigationHistory.canGoBack()) v.webContents.navigationHistory.goBack(); else v.webContents.loadURL(HOMES[current]).catch(() => {}); });
 ipcMain.on("login", async (e) => {
   if (!fromBar(e)) return;
   await open("tiktok");

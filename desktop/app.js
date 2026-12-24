@@ -23,11 +23,16 @@ $("add").onsubmit = async (e) => {
 document.querySelectorAll("[data-t]").forEach((b) => { b.onclick = () => window.unspoilt.open(b.dataset.t); });
 $("back").onclick = () => window.unspoilt.back();
 $("report").onclick = async () => { const ok = await window.unspoilt.report(); $("report").textContent = ok ? "Copied" : "Open a site first"; setTimeout(() => { $("report").textContent = "Copy report"; }, 2000); };
-window.unspoilt.onTab((n, google) => {
+window.unspoilt.onTab((n, login) => {
+  const site = n === "youtube" ? "YouTube" : "TikTok";
+  $("back").hidden = n === "films";
+  $("home").textContent = "← Back to " + site;
+  $("why").textContent = login === "google" ? "Google doesn’t let some accounts sign in here, including ones managed by Family Link. You can carry on without signing in."
+    : "You can keep watching " + site + " without logging in.";
   document.documentElement.style.overflow = n === "films" ? "" : "hidden";
   if (n !== "films") scrollTo(0, 0); // the bar must stay at the top
-  $("login").hidden = n === "youtube" || google;
-  $("notice").hidden = !google;
+  $("login").hidden = n === "youtube" || !!login;
+  $("notice").hidden = !login;
   document.querySelectorAll("[data-t]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.t === n));
 });
 $("login").onclick = $("login2").onclick = () => window.unspoilt.login();

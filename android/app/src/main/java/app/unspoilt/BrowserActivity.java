@@ -56,6 +56,9 @@ public class BrowserActivity extends Activity {
     private LinearLayout screen;
     private FrameLayout holder;
     private LinearLayout bar;
+    private LinearLayout loginStrip;
+    private TextView loginBack;
+    private TextView loginWhy;
     private View fullscreen;
     private WebChromeClient.CustomViewCallback fullscreenDone;
     private int current = 0;
@@ -73,6 +76,21 @@ public class BrowserActivity extends Activity {
         screen = new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL);
         screen.setBackgroundColor(Style.INK);
+        // Shown on login pages: a clear way back, as you can watch without an account.
+        loginStrip = new LinearLayout(this);
+        loginStrip.setGravity(Gravity.CENTER_VERTICAL);
+        loginStrip.setPadding(Style.dp(this, 14), Style.dp(this, 8), Style.dp(this, 14), Style.dp(this, 8));
+        loginStrip.setBackgroundColor(Style.CARD);
+        loginBack = Style.text(this, "", 15, Style.ACCENT, Style.semibold(this));
+        loginBack.setMinHeight(Style.dp(this, 44));
+        loginBack.setGravity(Gravity.CENTER_VERTICAL);
+        loginBack.setPadding(0, 0, Style.dp(this, 16), 0);
+        loginBack.setOnClickListener(v -> { if (webs[current] != null) webs[current].loadUrl(HOMES[current]); });
+        loginStrip.addView(loginBack);
+        loginWhy = Style.text(this, "", 13, Style.STONE, Style.regular(this));
+        loginStrip.addView(loginWhy, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        loginStrip.setVisibility(View.GONE);
+        screen.addView(loginStrip);
         holder = new FrameLayout(this);
         screen.addView(holder, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         bar = new LinearLayout(this);
@@ -134,6 +152,18 @@ public class BrowserActivity extends Activity {
             webs[i].setVisibility(i == n ? View.VISIBLE : View.GONE);
             if (i == n) webs[i].onResume(); else webs[i].onPause(); // the hidden tab stops playing
         }
+        updateLoginStrip(webs[n].getUrl());
+    }
+
+    private void updateLoginStrip(String url) {
+        Uri u = url == null ? Uri.EMPTY : Uri.parse(url);
+        boolean google = "accounts.google.com".equals(u.getHost());
+        String path = u.getPath() == null ? "" : u.getPath();
+        boolean login = google || path.matches("/(login|signup|signin|ServiceLogin)(/.*)?");
+        loginStrip.setVisibility(login ? View.VISIBLE : View.GONE);
+        if (!login) return;
+        loginBack.setText("\u2190 Back to " + NAMES[current]);
+        loginWhy.setText(google ? "Google doesn\u2019t let some accounts sign in here, including Family Link ones." : "You can keep watching without logging in.");
     }
 
     private WebView makeWeb() {
@@ -147,6 +177,11 @@ public class BrowserActivity extends Activity {
         s.setAllowContentAccess(false);
         WebViewCompat.addDocumentStartJavaScript(w, "window.__UNSPOILT_APP__=" + settingsNow + ";\n" + pageCode, ORIGINS);
         w.setWebViewClient(new WebViewClient() {
+            @Override
+            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                if (view == webs[current]) updateLoginStrip(url);
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest r) {
                 Uri u = r.getUrl();

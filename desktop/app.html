@@ -10,10 +10,10 @@ button:hover{color:#F4F6FB}button[aria-pressed=true]{background:#5A6BFF;color:#0
 .row{display:flex;gap:12px;align-items:center;justify-content:space-between}label{font-weight:600}
 input[type=text]{flex:1;min-width:0;font:inherit;color:#F4F6FB;background:#0A0C12;border:1px solid rgba(140,153,255,.4);border-radius:99px;padding:11px 18px}
 input[type=checkbox]{width:22px;height:22px;accent-color:#5A6BFF}.main{background:#5A6BFF;color:#080A14}.main:hover{color:#080A14}#msg{min-height:24px;margin-top:10px}
-[hidden]{display:none!important}#notice{height:60px;display:flex;align-items:center;gap:16px;justify-content:space-between;padding:0 16px;background:#11141D;font-size:14px;line-height:1.4}#notice button{flex:none}
+[hidden]{display:none!important}#notice{height:60px;display:flex;align-items:center;gap:16px;padding:0 16px;background:#11141D;font-size:14px;line-height:1.4}#notice button{flex:none}
 </style></head><body>
-<header><button data-t="films" aria-pressed="true">My films</button><button data-t="tiktok">TikTok</button><button data-t="youtube">YouTube</button><span class="gap"></span><button id="login">Log in to TikTok</button><button id="back">Back</button><button id="report">Copy report</button></header>
-<div id="notice" hidden><span>Google doesn’t let some accounts sign in here, including ones managed by Family Link. YouTube works without signing in.</span><button id="home" class="main">Carry on without signing in</button></div>
+<header><button id="back" hidden>← Back</button><button data-t="films" aria-pressed="true">My films</button><button data-t="tiktok">TikTok</button><button data-t="youtube">YouTube</button><span class="gap"></span><button id="login">Log in to TikTok</button><button id="report">Copy report</button></header>
+<div id="notice" hidden><button id="home" class="main">← Back</button><span id="why"></span></div>
 <main><h1>What haven’t you seen yet?</h1><p>Add your films, then open TikTok or YouTube at the top. Comments are checked before they reach the screen.</p>
 <form class="card" id="add"><div class="row"><input type="text" id="title" placeholder="Add a film, e.g. Dune 3" aria-label="Film title"><button class="main">Add film</button></div><p id="msg" role="status"></p></form>
 <div id="films"></div>
