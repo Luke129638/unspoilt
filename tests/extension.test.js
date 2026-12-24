@@ -128,6 +128,36 @@ const ytComment = (t) => `<ytd-comment-thread-renderer><ytd-comment-view-model><
   await sleep(50);
   check("turning off removes blur and badges", !w.document.querySelector(".unspoilt-hidden,[data-unspoilt-badge]"));
 
+  // ---- 1b. The AI check is slow: comments don't stay invisible until it answers ----
+  {
+    const quick = fakeClaude();
+    let delay = 7000;
+    const slow = async (...a) => { await sleep(delay); return quick(...a); };
+    const e = makeChrome({ apiKey: "sk-test", mode: "ai" }, slow);
+    const page = loadPage("https://www.youtube.com/watch?v=slow", `<div>${ytComment("lovely weather")}${ytComment("he dies in it")}${ytComment("she dies in it")}</div>`, e.pageChrome);
+    const c = [...page.document.querySelectorAll("#content-text")];
+    const shown = (el) => el.hasAttribute("data-unspoilt-clear") && !el.className.includes("unspoilt-pending");
+    await sleep(3000);
+    check("slow AI check: comments wait for it at first", !shown(c[0]) && !shown(c[1]));
+    await sleep(3200);
+    check("slow AI check: comments show after a few seconds", shown(c[0]) && shown(c[1]));
+    await sleep(2000);
+    check("slow AI check: a late answer still hides the spoilers, once each", c.map((el) => el.classList.contains("unspoilt-hidden")).join() === "false,true,true" &&
+      page.document.querySelectorAll("[data-unspoilt-badge]").length === 2);
+    check("slow AI check: harmless comment stays shown", shown(c[0]));
+
+    // An answer asked for with the old film list must not be used after the list changes.
+    page.document.querySelector("div").insertAdjacentHTML("beforeend", ytComment("Grogu waves"));
+    delay = 1500;
+    await sleep(900); // asked, not answered yet
+    await e.pageChrome.storage.local.set({ watchlist: [{ title: "The Mandalorian and Grogu", keywords: ["Grogu"], franchise: [] }] });
+    await sleep(1500);
+    page.document.querySelector("div").insertAdjacentHTML("beforeend", ytComment("Grogu waves"));
+    await sleep(300);
+    check("an answer for the old film list isn't reused", [...page.document.querySelectorAll("#content-text")].pop().classList.contains("unspoilt-hidden"));
+    page.close();
+  }
+
   // ---- 2. AI fails (bad key) -> keyword fallback ----
   apiCalls = [];
   env = makeChrome({ apiKey: "bad", mode: "ai" }, fakeClaude(401));
