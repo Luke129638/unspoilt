@@ -160,6 +160,25 @@ public final class SpoilerMatcher {
         return " " + NON_WORD.matcher(s.toLowerCase(Locale.ROOT)).replaceAll(" ").trim() + " ";
     }
 
+    /**
+     * Short words like "Thor" only count where a word starts inside the hashtag:
+     * #Thor, #TeamThor, #thor_love, but not #author or #AuthorTok. Mirrors defaults.js.
+     */
+    static boolean tagHit(String text, String squashed) {
+        if (squashed.length() > 5) return true;
+        Matcher m = HASHTAG.matcher(text);
+        while (m.find()) {
+            String t = m.group().substring(1);
+            String low = t.toLowerCase(Locale.ROOT);
+            if (low.length() != t.length()) return true;
+            for (int i = low.indexOf(squashed); i >= 0; i = low.indexOf(squashed, i + 1)) {
+                if (i == 0 || !Character.isLetter(t.charAt(i - 1))) return true;
+                if (!Character.isLowerCase(t.charAt(i)) && Character.isLowerCase(t.charAt(i - 1))) return true;
+            }
+        }
+        return false;
+    }
+
     static String findTerm(String text, List<String> terms) {
         String normText = norm(text);
         List<String> hashtags = new ArrayList<>();
@@ -171,7 +190,7 @@ public final class SpoilerMatcher {
             if (normText.contains(normTerm)) return term;
             String squashed = normTerm.replace(" ", "");
             if (squashed.length() >= 4) {
-                for (String h : hashtags) if (h.contains(squashed)) return term;
+                for (String h : hashtags) if (h.contains(squashed) && tagHit(text, squashed)) return term;
             }
         }
         return null;
@@ -200,7 +219,7 @@ public final class SpoilerMatcher {
                         Matcher m = HASHTAG.matcher(text.toLowerCase(Locale.ROOT));
                         while (m.find()) hashtags.add(m.group().substring(1));
                     }
-                    for (String h : hashtags) if (h.contains(t[2])) return new Verdict(f.title, t[0]);
+                    for (String h : hashtags) if (h.contains(t[2]) && tagHit(text, t[2])) return new Verdict(f.title, t[0]);
                 }
             }
         }

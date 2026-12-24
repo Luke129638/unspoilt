@@ -27,6 +27,17 @@ for (const entry of films) {
   check(entry.id + " keeps everyday words out of normal mode", !f.keywords.some((w) => everyday.includes(w.toLowerCase())));
 }
 
+// Short words in hashtags only count where a word starts, so #author isn't "Thor".
+const avengers = [{ title: "Avengers: Doomsday", keywords: ["Thor", "Loki"], franchise: ["Doom", "Marvel"] }];
+check("#author isn't Thor", ctx.unspoiltKeywordVerdict("new book out #author #AuthorTok #booktok", avengers).spoiler === false);
+check("#AUTHOR isn't Thor", ctx.unspoiltKeywordVerdict("#AUTHOR life", avengers).spoiler === false);
+check("#Thor still matches", ctx.unspoiltKeywordVerdict("#Thor", avengers).spoiler === true);
+check("#TeamThor still matches", ctx.unspoiltKeywordVerdict("#TeamThor forever", avengers).spoiler === true);
+check("#thorlove still matches", ctx.unspoiltKeywordVerdict("#thorlove", avengers).spoiler === true);
+check("#team_loki still matches", ctx.unspoiltKeywordVerdict("#team_loki", avengers).spoiler === true);
+check("Thor as a word still matches next to #author", ctx.unspoiltKeywordVerdict("Thor fans #author", avengers).spoiler === true);
+check("long words still match mid-hashtag", ctx.unspoiltBroadVerdict("#lovemarvel", avengers).spoiler === true);
+
 // A film with a catalog list hides comments that use those words, and the count includes them.
 const film = { title: "Dune: Part Three", keywords: [], franchise: [], auto: { id: "x", keywords: ["Stilgar", "Fremen"], franchise: ["spice"] } };
 check("catalog words block a comment", ctx.unspoiltKeywordVerdict("Stilgar was robbed", [film]).spoiler === true);
