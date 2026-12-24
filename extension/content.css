@@ -44,7 +44,8 @@
 }
 
 .unspoilt-covered > :not([data-unspoilt-cover]) {
-  filter: blur(18px) !important;
+  /* The cover is opaque, so just don't draw what's behind it. Blurring it made scrolling heavy. */
+  opacity: 0 !important;
   pointer-events: none !important;
 }
 

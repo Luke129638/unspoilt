@@ -43,7 +43,18 @@
   let pageBlockKey = "";
   const stats = { checked: 0, hidden: 0, videos: 0, aiErrors: 0 };
 
-  const textOf = (el) => ((el.innerText ?? el.textContent) || "").trim();
+  // Not innerText: browsers leave invisible text out of it, and comments are invisible
+  // until they're checked. Line breaks count as spaces, so words don't run together.
+  const rawText = (el) => {
+    let t = "";
+    for (const n of el.childNodes) {
+      if (n.nodeType === 3) t += n.data;
+      else if (n.nodeName === "BR") t += "\n";
+      else if (n.nodeType === 1) t += /^(P|DIV|LI)$/.test(n.nodeName) ? "\n" + rawText(n) + "\n" : rawText(n);
+    }
+    return t;
+  };
+  const textOf = (el) => (el.firstElementChild ? rawText(el) : el.textContent || "").trim();
   const first = (selectors) => {
     for (const sel of selectors) {
       const el = document.querySelector(sel);
@@ -82,6 +93,19 @@
     return (text + " " + labels).replace(/\s+/g, " ").trim().slice(0, 3000);
   }
   const markerOf = (t) => t.length + ":" + t.slice(0, 200);
+  // Which video this is, from its address. Its text changes while you look at it (view counts,
+  // an expanded description), so "Show anyway" is remembered by address where there is one.
+  const videoIn = (url) => {
+    const m = /[?&]v=([\w-]+)|\/(?:shorts|video|photo)\/([\w-]+)/.exec(url || "");
+    return m ? "video:" + (m[1] || m[2]) : "";
+  };
+  const tileKey = (el, marker) => {
+    const a = el.querySelector('a[href*="/watch"],a[href*="/shorts/"],a[href*="/video/"],a[href*="/photo/"]');
+    return (a && videoIn(a.getAttribute("href"))) || marker;
+  };
+  // Unchanged since the last check, and the site hasn't removed half of our cover.
+  const upToDate = (el, marker) => el.dataset.unspoiltItem === marker &&
+    el.classList.contains("unspoilt-covered") === !!el.querySelector(":scope > [data-unspoilt-cover]");
 
   function pageContext() {
     for (const sel of rule.context) {
@@ -124,9 +148,16 @@
   }
 
   function cover(box, verdict, message, isPlayer) {
-    if (box.querySelector(":scope > [data-unspoilt-cover]")) return;
     box.classList.add("unspoilt-covered");
     if (isPlayer) box.classList.add("unspoilt-covered-player");
+    const reason = (verdict.film ? verdict.film + " · " : "") + (verdict.reason || "");
+    const existing = box.querySelector(":scope > [data-unspoilt-cover]");
+    if (existing) { // keep the same cover up, so it never blinks
+      const w = existing.querySelector(".unspoilt-cover-why");
+      if (w.textContent !== reason) w.textContent = reason;
+      return;
+    }
+    stats.videos++;
 
     const c = document.createElement("div");
     c.className = "unspoilt-cover";
@@ -136,7 +167,7 @@
     msg.textContent = message;
     const why = document.createElement("div");
     why.className = "unspoilt-cover-why";
-    why.textContent = (verdict.film ? verdict.film + " · " : "") + (verdict.reason || "");
+    why.textContent = reason;
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "unspoilt-badge";
@@ -144,7 +175,7 @@
     btn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      box.dataset.unspoiltRevealed = box.dataset.unspoiltItem || "1";
+      box.dataset.unspoiltRevealed = box.dataset.unspoiltKey || "1";
       uncover(box);
     });
     // Clicking the cover itself must not open the video underneath.
@@ -157,21 +188,21 @@
     pauseVideos(box);
   }
 
-  function scanItems() {
+  // onlyNew: just tiles not checked yet, quick enough to run before the browser draws them.
+  function scanItems(onlyNew) {
     for (const el of outermost(rule.items)) {
+      if (onlyNew && el.dataset.unspoiltItem) continue;
       if (el.closest("ytd-comments, #comments, [data-unspoilt-cover]")) continue;
       const t = itemText(el);
       if (!t) continue;
       const marker = markerOf(t);
-      if (el.dataset.unspoiltItem === marker) continue; // unchanged since last check
+      if (upToDate(el, marker)) continue;
+      const key = tileKey(el, marker);
       el.dataset.unspoiltItem = marker;
-      uncover(el);
-      if (el.dataset.unspoiltRevealed === marker) continue; // user chose to show it
+      el.dataset.unspoiltKey = key;
       const v = broadVerdict(t, settings.watchlist);
-      if (v.spoiler) {
-        cover(el, v, "Hidden by Bunker mode", false);
-        stats.videos++;
-      }
+      if (v.spoiler && el.dataset.unspoiltRevealed !== key) cover(el, v, "Hidden by Bunker mode", false);
+      else uncover(el); // clean, or the user chose to show it
     }
   }
 
@@ -189,7 +220,8 @@
       lastAboutUrl = location.href;
     }
     const verdict = aboutText ? broadVerdict(aboutText, settings.watchlist) : { spoiler: false };
-    const newKey = verdict.spoiler ? markerOf(aboutText) : "";
+    const videoKey = videoIn(location.href) || markerOf(aboutText);
+    const newKey = verdict.spoiler ? videoKey : "";
 
     pageBlock = verdict.spoiler ? verdict : null;
     if (newKey !== pageBlockKey) {
@@ -208,13 +240,12 @@
     const box = first(rule.player.box);
     if (!box || !aboutText) return;
     const marker = markerOf(aboutText);
-    if (box.dataset.unspoiltItem === marker) return;
+    if (upToDate(box, marker) && box.dataset.unspoiltKey === videoKey) return;
     box.dataset.unspoiltItem = marker;
-    uncover(box);
-    if (verdict.spoiler && box.dataset.unspoiltRevealed !== marker) {
+    box.dataset.unspoiltKey = videoKey;
+    if (verdict.spoiler && box.dataset.unspoiltRevealed !== videoKey) {
       cover(box, verdict, "This video looks related to a film you haven't seen yet", true);
-      stats.videos++;
-    }
+    } else uncover(box);
   }
 
   // ---------- Comments ----------
@@ -348,9 +379,11 @@
     scanComments();
   }
 
+  // At most every 250 ms. Not restarted by each change: pages change constantly while a
+  // video plays, which would keep putting the check off.
   function scheduleScan() {
-    clearTimeout(scanTimer);
-    scanTimer = setTimeout(scan, 250);
+    if (scanTimer) return;
+    scanTimer = setTimeout(() => { scanTimer = null; scan(); }, 250);
   }
 
   // Comments are checked in the next animation frame: after the site adds them,
@@ -362,7 +395,10 @@
     frameQueued = true;
     nextFrame(() => {
       frameQueued = false;
-      if (settings.enabled && settings.watchlist.length && self.unspoiltAccess(settings, Date.now()).unlocked) scanComments();
+      if (settings.enabled && settings.watchlist.length && self.unspoiltAccess(settings, Date.now()).unlocked) {
+        if (settings.bunker) scanItems(true);
+        scanComments();
+      }
     });
   }
   function onMutations() {
@@ -431,6 +467,7 @@
     document.querySelectorAll("[data-unspoilt-item]").forEach((el) => {
       uncover(el);
       delete el.dataset.unspoiltItem;
+      delete el.dataset.unspoiltKey;
       delete el.dataset.unspoiltRevealed;
     });
     verdicts = new Map();

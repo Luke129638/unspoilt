@@ -1,5 +1,5 @@
 .unspoilt-fab{position:fixed;right:14px;bottom:84px;z-index:2147483646;width:48px;height:48px;border-radius:50%;border:1px solid rgba(90,107,255,.6);background:radial-gradient(80% 80% at 50% 110%,rgba(70,85,240,.7),transparent 70%),#0a0c12;color:#f4f6fb;font:800 18px Inter,system-ui,-apple-system,sans-serif;letter-spacing:-.02em;box-shadow:0 0 0 1px rgba(90,107,255,.2),0 8px 24px -6px rgba(70,85,240,.9);cursor:pointer}
-.unspoilt-panel{position:fixed;right:10px;bottom:142px;z-index:2147483647;width:min(330px,calc(100vw - 20px));max-height:70vh;overflow:auto;padding:16px 16px 18px;border-radius:20px;border:1px solid rgba(90,107,255,.35);background:radial-gradient(130% 80% at 50% 115%,rgba(70,85,240,.38),rgba(70,85,240,.06) 55%,transparent 75%),#0a0c12;color:#f4f6fb;font:14px/1.5 Inter,system-ui,-apple-system,sans-serif;box-shadow:0 12px 40px -8px rgba(0,0,0,.6),0 0 30px -10px rgba(70,85,240,.8)}
+.unspoilt-panel{position:fixed;right:10px;bottom:142px;z-index:2147483647;width:min(330px,calc(100vw - 20px));max-height:70vh;overflow:auto;overscroll-behavior:contain;padding:16px 16px 18px;border-radius:20px;border:1px solid rgba(90,107,255,.35);background:radial-gradient(130% 80% at 50% 115%,rgba(70,85,240,.38),rgba(70,85,240,.06) 55%,transparent 75%),#0a0c12;color:#f4f6fb;font:14px/1.5 Inter,system-ui,-apple-system,sans-serif;box-shadow:0 12px 40px -8px rgba(0,0,0,.6),0 0 30px -10px rgba(70,85,240,.8)}
 .unspoilt-panel[hidden]{display:none}
 .unspoilt-panel-head{display:flex;justify-content:space-between;align-items:center;font-size:18px;font-weight:800;letter-spacing:-.02em;margin-bottom:6px}
 .unspoilt-x{border:0;background:none;font-size:22px;line-height:1;color:#6b7286;cursor:pointer}
@@ -11,7 +11,8 @@
 .unspoilt-film-top{display:flex;gap:10px;align-items:center}
 .unspoilt-film-top span{flex:1;font-weight:600}
 .unspoilt-link{border:0;background:none;color:#5a6bff;font:600 13px Inter,system-ui,sans-serif;cursor:pointer;padding:0}
-.unspoilt-panel textarea,.unspoilt-panel input:not([type=checkbox]){width:100%;box-sizing:border-box;margin-top:8px;padding:10px 14px;border:1px solid rgba(90,107,255,.32);border-radius:999px;font:14px Inter,system-ui,sans-serif;background:#0a0c12;color:#f4f6fb;outline:none}
+/* 16px: iPhones zoom the whole page when you tap a smaller text box. */
+.unspoilt-panel textarea,.unspoilt-panel input:not([type=checkbox]){width:100%;box-sizing:border-box;margin-top:8px;padding:10px 14px;border:1px solid rgba(90,107,255,.32);border-radius:999px;font:16px Inter,system-ui,sans-serif;background:#0a0c12;color:#f4f6fb;outline:none}
 .unspoilt-panel textarea{min-height:64px;border-radius:14px}
 .unspoilt-panel input::placeholder{color:#6b7286}
 .unspoilt-btn{margin-top:10px;width:100%;padding:10px 16px;border:0;border-radius:999px;background:#5a6bff;color:#080a14;font:600 14px Inter,system-ui,sans-serif;cursor:pointer;box-shadow:0 8px 22px -10px rgba(70,85,240,.9)}
