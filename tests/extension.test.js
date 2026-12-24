@@ -323,6 +323,30 @@ const ytComment = (t) => `<ytd-comment-thread-renderer><ytd-comment-view-model><
   // revealing a spoiler shows it
   w.document.querySelector("[data-unspoilt-badge]").click();
   check("guard: 'show' switches the spoiler visible", [...w.document.querySelectorAll("#content-text")].some((e) => e.classList.contains("unspoilt-revealed") && e.hasAttribute("data-unspoilt-clear")));
+  // YouTube draws emoji as pictures, so a comment of only emoji has no text at all
+  const addComment = (html) => {
+    w.document.body.insertAdjacentHTML("beforeend", ytComment(html));
+    return [...w.document.querySelectorAll("#content-text")].pop();
+  };
+  const emoji = '<span><img alt="\u{1F525}"></span>';
+  const emojiOnly = addComment(emoji), noAlt = addComment("<img>"), withSpoiler = addComment("Thor dies " + emoji), empty = addComment("");
+  await sleep(60);
+  check("emoji-only comment is shown", emojiOnly.hasAttribute("data-unspoilt-clear"));
+  check("picture with no description is shown", noAlt.hasAttribute("data-unspoilt-clear"));
+  check("spoiler with an emoji is still hidden", withSpoiler.classList.contains("unspoilt-hidden") && !withSpoiler.hasAttribute("data-unspoilt-clear"));
+  check("comment with nothing in it yet stays unchecked", !empty.hasAttribute("data-unspoilt-clear"));
+  withSpoiler.innerHTML = emoji; // the site reuses the spoiler's place for another comment
+  emojiOnly.innerHTML = "Thor dies";
+  await sleep(60);
+  check("emoji-only comment in a hidden spoiler's place is shown", withSpoiler.hasAttribute("data-unspoilt-clear") && !withSpoiler.classList.contains("unspoilt-hidden"));
+  check("spoiler in an emoji-only comment's place is hidden", emojiOnly.classList.contains("unspoilt-hidden") && !emojiOnly.hasAttribute("data-unspoilt-clear"));
+  // Real browsers leave invisible words out of innerText: they must not pass as emoji-only
+  const unread = addComment("");
+  Object.defineProperty(unread, "innerText", { get: () => "" });
+  unread.innerHTML = "Thor dies " + emoji;
+  await sleep(60);
+  check("words the browser reports as empty never pass as emoji-only", !unread.hasAttribute("data-unspoilt-clear"));
+  unread.remove();
   // turning protection off shows everything
   await env.pageChrome.storage.local.set({ enabled: false });
   await sleep(50);
