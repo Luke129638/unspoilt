@@ -10,6 +10,13 @@ const save = (patch) => {
 const splitWords = (s) => s.split(",").map((w) => w.trim()).filter(Boolean);
 
 function renderWatchlist() {
+  self.unspoiltKeepDrafts($("watchlist"), drawWatchlist);
+  document.querySelectorAll("#watchlist .editor").forEach((ed) => {
+    ed.parentNode.querySelector(".link").textContent = ed.hidden ? "Edit" : "Close";
+  });
+}
+
+function drawWatchlist() {
   const ul = $("watchlist");
   ul.textContent = "";
   if (!settings.watchlist.length) {
@@ -49,21 +56,25 @@ function renderWatchlist() {
     const editor = document.createElement("div");
     editor.className = "editor";
     editor.hidden = true;
+    editor.dataset.unspoiltEditor = "";
     const kwLabel = document.createElement("label");
     kwLabel.textContent = "Words to block (comma-separated)";
     const kwBox = document.createElement("textarea");
     kwBox.value = (film.keywords || []).join(", ");
+    kwBox.dataset.unspoiltDraft = "words:" + film.title;
     kwLabel.append(kwBox);
     const frLabel = document.createElement("label");
     frLabel.textContent = "Extra words for Bunker mode (franchise, studio, hashtags)";
     const frBox = document.createElement("textarea");
     frBox.value = (film.franchise || []).join(", ");
+    frBox.dataset.unspoiltDraft = "bunker:" + film.title;
     frLabel.append(frBox);
     const saveBtn = document.createElement("button");
     saveBtn.textContent = "Save words";
     saveBtn.addEventListener("click", () => {
       const list = settings.watchlist.slice();
       list[i] = { ...film, keywords: splitWords(kwBox.value), franchise: splitWords(frBox.value) };
+      editor.hidden = true;
       save({ watchlist: list }).then(renderWatchlist);
     });
     if (film.auto && film.auto.keywords) {
@@ -219,7 +230,13 @@ async function init() {
   $("plan-code-btn").addEventListener("click", () => { $("code-form").hidden = !$("code-form").hidden; if (!$("code-form").hidden) $("code-input").focus(); });
   $("code-form").addEventListener("submit", (e) => { e.preventDefault(); const v = $("code-input").value.trim(); if (v) unlockWithCode(v); });
   renderWatchlist();
-  self.unspoiltRefreshCatalog(settings.watchlist).then((list) => { if (list) save({ watchlist: list }).then(renderWatchlist); });
+  self.unspoiltRefreshCatalog(settings.watchlist).then((list) => {
+    if (!list) return;
+    // Films may have been added, edited or removed meanwhile: only take the new word lists.
+    const fresh = new Map(list.filter((f) => f.auto).map((f) => [f.auto.id, f.auto]));
+    const merged = settings.watchlist.map((f) => (f.auto && fresh.has(f.auto.id) ? { ...f, auto: fresh.get(f.auto.id) } : f));
+    save({ watchlist: merged }).then(renderWatchlist);
+  });
   renderMode();
   renderBunker();
   renderError(stored.lastError);

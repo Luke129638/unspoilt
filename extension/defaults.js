@@ -249,6 +249,31 @@ self.unspoiltRefreshCatalog = async function (watchlist) {
   return changed ? out : null;
 };
 
+// Redraws settings without losing what someone is typing. Text boxes marked data-unspoilt-draft
+// keep their text, cursor and open editor (the box marked data-unspoilt-editor around them).
+self.unspoiltKeepDrafts = function (box, redraw) {
+  const fields = () => box.querySelectorAll("[data-unspoilt-draft]");
+  const editorOf = (f) => f.closest("[data-unspoilt-editor]");
+  const drafts = new Map();
+  for (const f of fields()) {
+    const editor = editorOf(f);
+    if (editor && editor.hidden) continue;
+    drafts.set(f.dataset.unspoiltDraft, { value: f.value, focused: f === document.activeElement, start: f.selectionStart, end: f.selectionEnd });
+  }
+  redraw();
+  for (const f of fields()) {
+    const d = drafts.get(f.dataset.unspoiltDraft);
+    if (!d) continue;
+    drafts.delete(f.dataset.unspoiltDraft);
+    f.value = d.value;
+    if (editorOf(f)) editorOf(f).hidden = false;
+    if (d.focused) {
+      f.focus({ preventScroll: true });
+      f.setSelectionRange(d.start, d.end);
+    }
+  }
+};
+
 // Normal keyword check: film title plus its specific words.
 self.unspoiltKeywordVerdict = function (text, watchlist) {
   for (const film of watchlist || []) {

@@ -39,6 +39,26 @@ const yt = (t) => `<ytd-comment-thread-renderer><ytd-comment-view-model><yt-attr
   w.document.getElementById("comments").insertAdjacentHTML("beforeend", yt("Grogu is so cute"));
   await sleep(500);
   check("new film's comments hidden straight away", [...w.document.querySelectorAll("#content-text")][2].classList.contains("unspoilt-hidden"));
+  // Changing a setting redraws the panel: nothing half-typed may be lost.
+  const button = (t, n = 0) => [...panel.querySelectorAll("button")].filter((b) => b.textContent === t)[n];
+  const titleBox = () => panel.querySelector("input[placeholder^=\"Add a film\"]");
+  check("the film box is empty after adding", titleBox().value === "");
+  titleBox().value = "Half a tit";
+  button("Edit", 1).click();
+  panel.querySelectorAll("textarea")[2].value = "Grogu, half typ";
+  const boxNow = () => [...panel.querySelectorAll("label")].find((l) => l.textContent.includes("Bunker")).querySelector("input");
+  boxNow().click(); await sleep(50); boxNow().click(); await sleep(50);
+  check("a half-typed film title survives switching a mode", titleBox().value === "Half a tit");
+  check("an open editor survives switching a mode", !panel.querySelectorAll("textarea")[2].parentNode.hidden && panel.querySelectorAll("textarea")[2].value === "Grogu, half typ");
+  check("closed editors stay closed", panel.querySelectorAll("textarea")[0].parentNode.hidden);
+  button("Save words", 1).click(); await sleep(50);
+  check("Save words saves and closes the editor", panel.querySelectorAll("textarea")[2].parentNode.hidden && JSON.parse(w.localStorage.getItem("unspoilt-settings")).watchlist[1].keywords[1] === "half typ");
+  // Finding a film's words takes a moment: a film removed meanwhile must not come back.
+  w.fetch = () => new Promise((r) => setTimeout(() => r({ ok: false }), 150));
+  titleBox().value = "Another Film";
+  button("Add film").click(); await sleep(20);
+  button("Remove", 1).click(); await sleep(300);
+  check("a film removed while another is added stays removed", JSON.parse(w.localStorage.getItem("unspoilt-settings")).watchlist.map((f) => f.title).join() === "Avengers: Doomsday,Another Film");
   // settings persist on next visit
   dom = new JSDOM(`<head></head><body>${yt("din djarin forever")}</body>`, { url: "https://m.youtube.com/", runScripts: "outside-only" });
   const w2 = dom.window; w2.localStorage.setItem("unspoilt-settings", w.localStorage.getItem("unspoilt-settings"));
