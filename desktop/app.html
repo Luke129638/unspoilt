@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Unspoilt</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; connect-src https://getunspoilt.com">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0A0C12;color:#F4F6FB;font:16px/1.5 Inter,"Segoe UI",system-ui,sans-serif}
+header{height:56px;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid rgba(90,107,255,.3)}
+button{font:inherit;font-weight:600;color:#9CA3B5;background:none;border:0;border-radius:99px;padding:8px 18px;cursor:pointer}
+button:hover{color:#F4F6FB}button[aria-pressed=true]{background:#5A6BFF;color:#080A14}button:focus-visible,input:focus-visible{outline:2px solid #8C99FF;outline-offset:2px}
+.gap{flex:1}main{max-width:640px;margin:0 auto;padding:48px 24px}h1{font-size:40px;line-height:1.1;letter-spacing:-.035em;margin:0 0 12px}p{color:#9CA3B5;margin:0}
+.card{margin-top:20px;padding:20px 22px;border-radius:20px;background:#11141D;border:1px solid rgba(90,107,255,.35)}
+.row{display:flex;gap:12px;align-items:center;justify-content:space-between}label{font-weight:600}
+input[type=text]{flex:1;min-width:0;font:inherit;color:#F4F6FB;background:#0A0C12;border:1px solid rgba(140,153,255,.4);border-radius:99px;padding:11px 18px}
+input[type=checkbox]{width:22px;height:22px;accent-color:#5A6BFF}.main{background:#5A6BFF;color:#080A14}.main:hover{color:#080A14}#msg{min-height:24px;margin-top:10px}
+</style></head><body>
+<header><button data-t="films" aria-pressed="true">My films</button><button data-t="tiktok">TikTok</button><button data-t="youtube">YouTube</button><span class="gap"></span><button id="back">Back</button><button id="report">Copy report</button></header>
+<main><h1>What haven’t you seen yet?</h1><p>Add your films, then open TikTok or YouTube at the top. Comments are checked before they reach the screen.</p>
+<form class="card" id="add"><div class="row"><input type="text" id="title" placeholder="Add a film, e.g. Dune 3" aria-label="Film title"><button class="main">Add film</button></div><p id="msg" role="status"></p></form>
+<div id="films"></div>
+<div class="card"><div class="row"><label for="enabled">Filtering</label><input type="checkbox" id="enabled"></div><p>Hides comments and captions that mention your films.</p></div>
+<div class="card"><div class="row"><label for="bunker">Bunker mode (we recommend)</label><input type="checkbox" id="bunker"></div><p>Also removes or covers whole videos about your films.</p></div></main>
+<script src="defaults.js"></script><script src="app.js"></script></body></html>

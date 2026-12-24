@@ -1,0 +1,9 @@
+{
+  "name": "unspoilt-desktop",
+  "productName": "Unspoilt Test",
+  "version": "0.1.0",
+  "description": "TikTok and YouTube with spoilers removed before they show (test version)",
+  "main": "main.js",
+  "private": true,
+  "scripts": { "start": "electron ." }
+}

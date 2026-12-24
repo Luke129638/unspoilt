@@ -168,6 +168,15 @@ public class MainActivity extends Activity {
         plan.addView(Style.secondary(this, "paid".equals(acc.kind) ? "Use a different code" : "I have a code", v -> enterCode()), pillLp(10));
         root.addView(plan);
 
+        // ----- The Unspoilt browser (test) -----
+        LinearLayout web = panel(36);
+        web.addView(Style.text(this, "Unspoilt browser (test)", 18, Style.PAPER, Style.semibold(this)));
+        TextView webText = Style.text(this, "TikTok and YouTube inside Unspoilt. Comments are checked before they reach the screen, using your films and modes below.", 15, Style.STONE, Style.regular(this));
+        webText.setPadding(0, dp(6), 0, 0);
+        web.addView(webText);
+        web.addView(Style.primary(this, "Open TikTok and YouTube", v -> startActivity(new Intent(this, BrowserActivity.class))), pillLp(16));
+        root.addView(web);
+
         // ----- Modes -----
         LinearLayout modes = panel(36);
         modes.addView(toggle("Filtering", "Covers a comment section if any comment spoils your films, plus captions and videos that mention them. Clean sections stay open.",

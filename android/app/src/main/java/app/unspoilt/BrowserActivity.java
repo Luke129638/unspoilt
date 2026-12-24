@@ -1,0 +1,290 @@
+package app.unspoilt;
+
+import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * The Unspoilt browser: the real TikTok and YouTube websites, with the spoiler check running
+ * inside the page, so comments and videos are checked before they're ever drawn.
+ */
+public class BrowserActivity extends Activity {
+
+    private static final String[] NAMES = {"TikTok", "YouTube"};
+    private static final String[] HOMES = {"https://www.tiktok.com/", "https://m.youtube.com/"};
+    private static final Set<String> ORIGINS = new HashSet<>(Arrays.asList(
+            "https://tiktok.com", "https://*.tiktok.com", "https://youtube.com", "https://*.youtube.com"));
+
+    private Prefs prefs;
+    private final WebView[] webs = new WebView[2];
+    private final TextView[] tabs = new TextView[2];
+    private LinearLayout screen;
+    private FrameLayout holder;
+    private LinearLayout bar;
+    private View fullscreen;
+    private WebChromeClient.CustomViewCallback fullscreenDone;
+    private int current = 0;
+    private String pageCode;
+    private String settingsNow = "";
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        prefs = new Prefs(this);
+        if (Build.VERSION.SDK_INT < 35) {
+            getWindow().setStatusBarColor(Style.INK);
+            getWindow().setNavigationBarColor(Style.INK);
+        }
+        screen = new LinearLayout(this);
+        screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setBackgroundColor(Style.INK);
+        holder = new FrameLayout(this);
+        screen.addView(holder, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        for (int i = 0; i < 2; i++) {
+            final int n = i;
+            tabs[i] = barButton(NAMES[i], v -> show(n));
+        }
+        barButton("Report", v -> copyReport());
+        barButton("Films", v -> finish());
+        screen.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Style.dp(this, 52)));
+        setContentView(screen);
+        screen.setOnApplyWindowInsetsListener((v, in) -> {
+            if (fullscreen != null) {
+                screen.setPadding(0, 0, 0, 0);
+            } else if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets b = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime() | WindowInsets.Type.displayCutout());
+                screen.setPadding(b.left, b.top, b.right, b.bottom);
+            } else {
+                screen.setPadding(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(), in.getSystemWindowInsetRight(), in.getSystemWindowInsetBottom());
+            }
+            return in;
+        });
+
+        // No early start means no protection, so don't open the sites at all.
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            TextView t = Style.text(this, "Update \u201CAndroid System WebView\u201D and Chrome in the Play Store, then try again. This phone\u2019s version is too old to check pages before they show.", 17, Style.PAPER, Style.regular(this));
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(Style.dp(this, 32), 0, Style.dp(this, 32), 0);
+            holder.addView(t, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            return;
+        }
+        pageCode = readAsset("unspoilt-page.js");
+        settingsNow = settings();
+        show(state == null ? 0 : state.getInt("tab", 0));
+    }
+
+    private TextView barButton(String label, View.OnClickListener onClick) {
+        TextView t = Style.text(this, label, 15, Style.STONE, Style.semibold(this));
+        t.setGravity(Gravity.CENTER);
+        t.setOnClickListener(onClick);
+        bar.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        return t;
+    }
+
+    private void show(int n) {
+        if (pageCode == null) return;
+        if (webs[n] == null) {
+            webs[n] = makeWeb();
+            holder.addView(webs[n], new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            webs[n].loadUrl(HOMES[n]);
+        } else if (n == current && webs[n].getVisibility() == View.VISIBLE) {
+            webs[n].loadUrl(HOMES[n]); // tapping the open tab goes back to its home page
+        }
+        current = n;
+        for (int i = 0; i < 2; i++) {
+            tabs[i].setTextColor(i == n ? Style.PAPER : Style.MUTED);
+            if (webs[i] == null) continue;
+            webs[i].setVisibility(i == n ? View.VISIBLE : View.GONE);
+            if (i == n) webs[i].onResume(); else webs[i].onPause(); // the hidden tab stops playing
+        }
+    }
+
+    private WebView makeWeb() {
+        WebView w = new WebView(this);
+        w.setBackgroundColor(Color.BLACK);
+        WebSettings s = w.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        WebViewCompat.addDocumentStartJavaScript(w, "window.__UNSPOILT_APP__=" + settingsNow + ";\n" + pageCode, ORIGINS);
+        w.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest r) {
+                Uri u = r.getUrl();
+                String scheme = u.getScheme() == null ? "" : u.getScheme();
+                if (!scheme.equals("https") && !scheme.equals("http")) return true; // "open in app" links: stay here
+                if (!r.isForMainFrame() || staysInside(u.getHost())) return false;
+                if (r.hasGesture()) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, u));
+                    } catch (Exception ignored) { }
+                }
+                return true;
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail d) {
+                // The page crashed or ran out of memory: start the tab again instead of closing the app.
+                for (int i = 0; i < 2; i++) {
+                    if (webs[i] != view) continue;
+                    holder.removeView(view);
+                    view.destroy();
+                    webs[i] = null;
+                    if (i == current) show(i);
+                }
+                return true;
+            }
+        });
+        w.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onShowCustomView(View view, CustomViewCallback done) {
+                if (fullscreen != null) { done.onCustomViewHidden(); return; }
+                fullscreen = view;
+                fullscreenDone = done;
+                bar.setVisibility(View.GONE);
+                holder.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                screen.requestApplyInsets();
+            }
+
+            @Override
+            public void onHideCustomView() {
+                closeFullscreen();
+            }
+        });
+        return w;
+    }
+
+    /** The two sites, and the pages they use for signing in. Everything else opens in the normal browser. */
+    private static boolean staysInside(String host) {
+        if (host == null) return false;
+        for (String h : new String[]{"tiktok.com", "youtube.com", "youtu.be", "accounts.google.com", "consent.google.com"}) {
+            if (host.equals(h) || host.endsWith("." + h)) return true;
+        }
+        return false;
+    }
+
+    private void closeFullscreen() {
+        if (fullscreen == null) return;
+        holder.removeView(fullscreen);
+        fullscreen = null;
+        if (fullscreenDone != null) fullscreenDone.onCustomViewHidden();
+        fullscreenDone = null;
+        bar.setVisibility(View.VISIBLE);
+        screen.requestApplyInsets();
+    }
+
+    /** What the page script needs: the films, the modes and whether Unspoilt is unlocked. */
+    private String settings() {
+        try {
+            JSONArray films = new JSONArray();
+            for (SpoilerMatcher.Film f : prefs.films()) {
+                films.put(new JSONObject().put("title", f.title)
+                        .put("keywords", join(f.keywords, f.autoKeywords))
+                        .put("franchise", join(f.franchise, f.autoFranchise)));
+            }
+            return new JSONObject().put("enabled", prefs.enabled()).put("bunker", prefs.bunker())
+                    .put("unlocked", prefs.access().unlocked).put("watchlist", films).toString();
+        } catch (JSONException e) {
+            throw new IllegalStateException(e); // never happens: only strings and booleans
+        }
+    }
+
+    private static JSONArray join(List<String> a, List<String> b) {
+        Set<String> all = new LinkedHashSet<>(a);
+        all.addAll(b);
+        return new JSONArray(new ArrayList<>(all));
+    }
+
+    private void copyReport() {
+        if (webs[current] == null) return;
+        webs[current].evaluateJavascript("window.__unspoiltReport ? window.__unspoiltReport() : 'Unspoilt is not running on this page'", value -> {
+            String text = value;
+            try {
+                text = new JSONArray("[" + value + "]").getString(0);
+            } catch (JSONException ignored) { }
+            ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Unspoilt report", text));
+            Toast.makeText(this, "Report copied. It has counts only, no comments or names.", Toast.LENGTH_LONG).show();
+        });
+    }
+
+    private String readAsset(String name) {
+        try (InputStream in = getAssets().open(name)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e); // the file ships inside the app
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (fullscreen != null) closeFullscreen();
+        else if (webs[current] != null && webs[current].canGoBack()) webs[current].goBack();
+        else super.onBackPressed();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt("tab", current);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        for (WebView w : webs) if (w != null) w.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (webs[current] != null) webs[current].onResume();
+    }
+
+    @Override
+    protected void onDestroy() {
+        for (WebView w : webs) if (w != null) { holder.removeView(w); w.destroy(); }
+        super.onDestroy();
+    }
+}
