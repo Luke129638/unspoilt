@@ -266,9 +266,18 @@
     scheduleFlush();
   }
 
+  // YouTube draws emoji as pictures, so an emoji-only comment has no text. Go by the pictures'
+  // descriptions, or it would never be checked and stay invisible. Only when there are no words
+  // at all (textContent, as innerText leaves out invisible ones).
+  function pictureText(el) {
+    if ((el.textContent || "").trim()) return "";
+    const pictures = [...el.querySelectorAll("img")];
+    return pictures.length ? pictures.map((i) => i.alt).join(" ").trim() || "picture" : "";
+  }
+
   function scanComments() {
     for (const el of outermost(rule.text)) {
-      const text = textOf(el);
+      const text = textOf(el) || pictureText(el);
       const previous = el.dataset.unspoiltText;
       if (!text || previous === text) continue; // already handled
       // The user revealed this comment, then expanded it with "Read more": keep it shown.
