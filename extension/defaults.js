@@ -118,7 +118,11 @@ function unspoiltPrepared(term) {
   let p = unspoiltTermCache.get(term);
   if (!p) {
     const n = unspoiltNorm(term);
-    p = { n, squashed: n.replace(/ /g, ""), ok: n.trim().length >= 3 };
+    const squashed = n.replace(/ /g, "");
+    // A word joined by a hyphen or apostrophe (Ant-Man, X-Men, M'Baku) is often
+    // typed without it ("antman", "xmen", "mbaku"), so match that spelling too.
+    const joined = !/\s/.test(term.trim()) && n.trim().includes(" ") ? " " + squashed + " " : null;
+    p = { n, squashed, joined, ok: n.trim().length >= 3 };
     if (unspoiltTermCache.size > 20000) unspoiltTermCache.clear();
     unspoiltTermCache.set(term, p);
   }
@@ -132,6 +136,7 @@ function unspoiltFindTerm(text, terms) {
     const p = unspoiltPrepared(term);
     if (!p.ok) continue;
     if (normText.includes(p.n)) return term;
+    if (p.joined && normText.includes(p.joined)) return term;
     // Hashtags run words together: #AvengersDoomsday, #marvelstudios
     if (p.squashed.length >= 4 && text && text.indexOf("#") >= 0) {
       if (!hashtags) hashtags = (text.toLowerCase().match(/#[\p{L}\p{N}_]+/gu) || []).map((t) => t.slice(1));

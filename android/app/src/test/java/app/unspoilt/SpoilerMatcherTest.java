@@ -22,6 +22,13 @@ public class SpoilerMatcherTest {
         assertNotNull(SpoilerMatcher.checkBroad("Marvel is so back", films));
         assertNotNull(SpoilerMatcher.checkBroad("trailer reaction #marvelstudios", films));
     }
+    @Test public void hyphenatedNamesTypedWithoutHyphen() {
+        assertNotNull(SpoilerMatcher.check("antman was great", films));
+        assertNotNull(SpoilerMatcher.check("the XMEN cameo", films));
+        assertNotNull(SpoilerMatcher.check("MBaku!", films));
+        assertNotNull(SpoilerMatcher.check("shangchi is back", films));
+        assertNull(SpoilerMatcher.check("giantmango and the xmenu bar", films));
+    }
     @Test public void wholeWordsOnly() {
         List<SpoilerMatcher.Film> dune = new ArrayList<>();
         dune.add(SpoilerMatcher.withPresets("Dune: Part Three", SpoilerMatcher.split("Paul", ",")));
