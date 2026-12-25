@@ -155,6 +155,11 @@ const ytComment = (t) => `<ytd-comment-thread-renderer><ytd-comment-view-model><
   // ---- 4. keyword boundaries ----
   const kv = (t) => w.unspoiltKeywordVerdict(t, [{ title: "Dune", keywords: ["Paul"] }]).spoiler;
   check("keyword whole-word only (dunes / Pauline not matched)", !kv("sand dunes are nice") && !kv("Pauline is great") && kv("Dune part three!") && kv("paul's eyes"));
+  const jv = (t) => w.unspoiltKeywordVerdict(t, [{ title: "Dune", keywords: ["Ant-Man", "X-Men", "M'Baku", "Doctor Doom"] }]).spoiler;
+  check("hyphenated words also match typed without the hyphen (antman, xmen, mbaku)",
+    jv("antman was great") && jv("the XMEN cameo") && jv("MBaku!") && jv("ant man returns") && jv("ant-man returns"));
+  check("joined spelling stays whole-word, and spaced words aren't joined",
+    !jv("giantmango") && !jv("xmenu bar") && !jv("doctordoom"));
 
   // ---- 5. parser ----
   const p = env.bgCtx.__unspoiltBg.parseVerdicts('```json\n{"spoilers":[{"id":"c2","film":"X","reason":"y"}]}\n```');
