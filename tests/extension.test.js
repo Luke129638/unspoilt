@@ -219,6 +219,23 @@ const ytComment = (t) => `<ytd-comment-thread-renderer><ytd-comment-view-model><
   check("Bunker off: player uncovered", !player.classList.contains("unspoilt-covered"));
   check("Bunker off: harmless comments come back", ![...w.document.querySelectorAll("#content-text")][0].classList.contains("unspoilt-hidden"));
 
+  // ---- 8b. Bunker mode: Shorts ----
+  env = makeChrome({ mode: "keywords", bunker: true }, fakeClaude());
+  const reel = (title, active) => `<ytd-reel-video-renderer${active ? " is-active" : ""}><div id="player"><video></video></div><h2>${title}</h2></ytd-reel-video-renderer>`;
+  w = loadPage("https://www.youtube.com/shorts/a", `${reel("Avengers clip", true)}${reel("Easy pasta recipe")}
+    <div id="comments">${ytComment("he dies at the end")}</div>`, env.pageChrome);
+  await sleep(200);
+  const shortComment = () => w.document.querySelector("#content-text").classList.contains("unspoilt-hidden");
+  check("Shorts: every comment under a related Short is hidden", shortComment());
+  check("Shorts: a related Short gets one cover, not two", w.document.querySelectorAll("[data-unspoilt-cover]").length === 1);
+  const reels = w.document.querySelectorAll("ytd-reel-video-renderer");
+  reels[0].removeAttribute("is-active");
+  reels[1].setAttribute("is-active", "");
+  w.document.querySelector("#content-text").textContent = "needs more garlic";
+  await sleep(500);
+  check("Shorts: comments under the next, unrelated Short are shown", !shortComment());
+  check("Shorts: the unrelated Short isn't covered", !reels[1].querySelector("[data-unspoilt-cover]"));
+
   // ---- 9. Bunker mode on TikTok feed ----
   env = makeChrome({ mode: "keywords", bunker: true }, fakeClaude());
   w = loadPage("https://www.tiktok.com/foryou", `
