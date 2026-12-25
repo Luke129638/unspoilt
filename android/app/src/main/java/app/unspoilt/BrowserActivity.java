@@ -52,7 +52,6 @@ public class BrowserActivity extends Activity {
 
     private Prefs prefs;
     private final WebView[] webs = new WebView[2];
-    private final TextView[] tabs = new TextView[2];
     private LinearLayout screen;
     private FrameLayout holder;
     private LinearLayout bar;
@@ -93,15 +92,12 @@ public class BrowserActivity extends Activity {
         screen.addView(loginStrip);
         holder = new FrameLayout(this);
         screen.addView(holder, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        bar = new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        for (int i = 0; i < 2; i++) {
-            final int n = i;
-            tabs[i] = barButton(NAMES[i], v -> show(n));
-        }
-        barButton("Report", v -> copyReport());
-        barButton("Films", v -> finish());
-        screen.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Style.dp(this, 52)));
+        bar = TabBar.make(this, 1, n -> { if (n == 0) openFilms(); else show(n - 1, true); });
+        TextView report = Style.text(this, "Report", 13, Style.MUTED, Style.regular(this)); // test version only
+        report.setGravity(Gravity.CENTER);
+        report.setOnClickListener(v -> copyReport());
+        bar.addView(report, new LinearLayout.LayoutParams(Style.dp(this, 72), Style.dp(this, 54)));
+        screen.addView(bar);
         setContentView(screen);
         screen.setOnApplyWindowInsetsListener((v, in) -> {
             if (fullscreen != null) {
@@ -125,29 +121,55 @@ public class BrowserActivity extends Activity {
         }
         pageCode = readAsset("unspoilt-page.js");
         settingsNow = settings();
-        show(state == null ? 0 : state.getInt("tab", 0));
+        show(state == null ? getIntent().getIntExtra("tab", 0) : state.getInt("tab", 0), false);
     }
 
-    private TextView barButton(String label, View.OnClickListener onClick) {
-        TextView t = Style.text(this, label, 15, Style.STONE, Style.semibold(this));
-        t.setGravity(Gravity.CENTER);
-        t.setOnClickListener(onClick);
-        bar.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
-        return t;
+    private void openFilms() {
+        startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        overridePendingTransition(0, 0);
     }
 
-    private void show(int n) {
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        applySettings();
+        show(intent.getIntExtra("tab", current), false);
+    }
+
+    /** Films, modes or the plan changed: load the open sites again with the new settings. */
+    private void applySettings() {
+        if (pageCode == null) return;
+        String now = settings();
+        if (now.equals(settingsNow)) return;
+        settingsNow = now;
+        for (int i = 0; i < 2; i++) {
+            if (webs[i] == null) continue;
+            String url = webs[i].getUrl();
+            closeFullscreen();
+            holder.removeView(webs[i]);
+            webs[i].destroy();
+            webs[i] = null;
+            if (i == current) open(i, url == null ? HOMES[i] : url);
+        }
+        show(current, false);
+    }
+
+    private void open(int n, String url) {
+        webs[n] = makeWeb();
+        holder.addView(webs[n], new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        webs[n].loadUrl(url);
+    }
+
+    private void show(int n, boolean tapped) {
         if (pageCode == null) return;
         if (webs[n] == null) {
-            webs[n] = makeWeb();
-            holder.addView(webs[n], new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            webs[n].loadUrl(HOMES[n]);
-        } else if (n == current && webs[n].getVisibility() == View.VISIBLE) {
+            open(n, HOMES[n]);
+        } else if (tapped && n == current && webs[n].getVisibility() == View.VISIBLE) {
             webs[n].loadUrl(HOMES[n]); // tapping the open tab goes back to its home page
         }
         current = n;
+        TabBar.select(bar, n + 1);
         for (int i = 0; i < 2; i++) {
-            tabs[i].setTextColor(i == n ? Style.PAPER : Style.MUTED);
             if (webs[i] == null) continue;
             webs[i].setVisibility(i == n ? View.VISIBLE : View.GONE);
             if (i == n) webs[i].onResume(); else webs[i].onPause(); // the hidden tab stops playing
@@ -204,7 +226,7 @@ public class BrowserActivity extends Activity {
                     holder.removeView(view);
                     view.destroy();
                     webs[i] = null;
-                    if (i == current) show(i);
+                    if (i == current) show(i, false);
                 }
                 return true;
             }
@@ -314,6 +336,8 @@ public class BrowserActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        applySettings();
+        Refresh.run(this, prefs, this::applySettings);
         if (webs[current] != null) webs[current].onResume();
     }
 

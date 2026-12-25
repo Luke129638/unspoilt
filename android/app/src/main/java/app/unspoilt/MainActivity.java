@@ -39,6 +39,7 @@ public class MainActivity extends Activity {
 
     private Prefs prefs;
     private LinearLayout root;
+    private LinearLayout bar;
     private int insetTop = 0;
     private int insetBottom = 0;
 
@@ -46,6 +47,13 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = new Prefs(this);
+        prefs.startTrial(this);
+        // Opened from the home screen and ready to go: straight into the browser.
+        if (savedInstanceState == null && Intent.ACTION_MAIN.equals(getIntent().getAction()) && prefs.access().unlocked && !prefs.films().isEmpty()) {
+            openTab(0);
+            finish();
+            return;
+        }
         if (Build.VERSION.SDK_INT < 35) {
             getWindow().setStatusBarColor(Style.INK);
             getWindow().setNavigationBarColor(Style.INK);
@@ -57,10 +65,16 @@ public class MainActivity extends Activity {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(root);
-        setContentView(scroll);
+        LinearLayout screen = new LinearLayout(this);
+        screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setBackgroundColor(Style.INK);
+        screen.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        bar = TabBar.make(this, 0, n -> { if (n > 0) openTab(n - 1); });
+        screen.addView(bar);
+        setContentView(screen);
 
         // Keep the content clear of the status bar and the gesture bar.
-        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+        screen.setOnApplyWindowInsetsListener((v, insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
                 insetTop = insets.getInsets(WindowInsets.Type.systemBars()).top;
                 insetBottom = insets.getInsets(WindowInsets.Type.systemBars()).bottom;
@@ -74,16 +88,42 @@ public class MainActivity extends Activity {
         applyPadding();
     }
 
+    private void addPlan(Access.Result acc) {
+        // ----- Plan: free week, beta, paid or paused -----
+        LinearLayout plan = panel(36);
+        TextView planTitle = Style.text(this, Access.text(acc), 18, "paused".equals(acc.kind) ? Style.PAPER : Style.PAPER, Style.semibold(this));
+        plan.addView(planTitle);
+        String planSub = "paused".equals(acc.kind)
+                ? "Unspoilt has stopped covering spoilers. Unlock it for \u00A35 for one month, or \u00A33 a month."
+                : "new".equals(acc.kind) ? "Add a card on our website and you\u2019ll get an unlock code to enter here. Free for 7 days, then \u00A33 a month unless you cancel."
+                : "paid".equals(acc.kind) ? "Thanks for supporting Unspoilt. Your code: " + prefs.accessState().license.code
+                : "beta".equals(acc.kind) ? "Thanks for testing Unspoilt early. Plans start at \u00A33 a month."
+                : "Everything is unlocked during your free week.";
+        TextView planText = Style.text(this, planSub, 15, Style.STONE, Style.regular(this));
+        planText.setPadding(0, dp(6), 0, 0);
+        plan.addView(planText);
+        if (!"paid".equals(acc.kind)) {
+            plan.addView(Style.primary(this, "new".equals(acc.kind) ? "Try free for 7 days" : "Get Unspoilt \u00B7 from \u00A33", v -> openUrl(Access.PLANS_URL)), pillLp(16));
+        }
+        plan.addView(Style.secondary(this, "paid".equals(acc.kind) ? "Use a different code" : "I have a code", v -> enterCode()), pillLp(10));
+        root.addView(plan);
+    }
+
+    private void openTab(int tab) {
+        startActivity(new Intent(this, BrowserActivity.class).putExtra("tab", tab).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        overridePendingTransition(0, 0);
+    }
+
     private void applyPadding() {
-        root.setPadding(dp(22), insetTop + dp(28), dp(22), insetBottom + dp(48));
+        root.setPadding(dp(22), insetTop + dp(28), dp(22), dp(48));
+        bar.setPadding(0, 0, 0, insetBottom);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         render(); // the user may be back from Settings with the service switched on
-        refreshCatalog();
-        refreshLicense();
+        Refresh.run(this, prefs, this::render);
     }
 
     /** Blue-black, with a wide blue glow rising from the bottom of the screen. */
@@ -119,82 +159,15 @@ public class MainActivity extends Activity {
         header.addView(name);
         root.addView(header);
 
-        // ----- Hero -----
-        boolean on = isServiceOn();
-        LinearLayout pillRow = new LinearLayout(this);
-        pillRow.setGravity(Gravity.CENTER_HORIZONTAL);
-        pillRow.setPadding(0, dp(56), 0, dp(22));
-        pillRow.addView(statusPill(on));
-        root.addView(pillRow);
-
-        TextView hero = Style.title(this, "See the clips.\nSkip the spoilers.", 40);
-        hero.setGravity(Gravity.CENTER);
-        root.addView(hero);
-
-        TextView lede = Style.text(this, "Unspoilt covers spoilers inside TikTok and YouTube for the films you haven\u2019t seen yet.", 17, Style.STONE, Style.regular(this));
-        lede.setGravity(Gravity.CENTER);
-        lede.setPadding(dp(8), dp(16), dp(8), dp(28));
-        root.addView(lede);
-
-        if (on) {
-            root.addView(Style.secondary(this, "Accessibility settings", v -> openAccessibilitySettings()), pillLp(0));
-        } else {
-            root.addView(Style.primary(this, "Turn on protection", v -> showDisclosure()), pillLp(0));
-            TextView help = Style.text(this, "If Android says \u201Crestricted setting\u201D, open app info, tap \u22EE in the top corner, choose Allow restricted settings, then try again.", 14, Style.MUTED, Style.regular(this));
-            help.setGravity(Gravity.CENTER);
-            help.setPadding(dp(8), dp(18), dp(8), 0);
-            root.addView(help);
-            root.addView(Style.secondary(this, "Open app info", v -> openAppInfo()), pillLp(14));
-        }
-
-        // ----- Plan: free week, beta, paid or paused -----
-        prefs.startTrial(this);
         final Access.Result acc = prefs.access();
-        LinearLayout plan = panel(36);
-        TextView planTitle = Style.text(this, Access.text(acc), 18, "paused".equals(acc.kind) ? Style.PAPER : Style.PAPER, Style.semibold(this));
-        plan.addView(planTitle);
-        String planSub = "paused".equals(acc.kind)
-                ? "Unspoilt has stopped covering spoilers. Unlock it for \u00A35 for one month, or \u00A33 a month."
-                : "new".equals(acc.kind) ? "Add a card on our website and you\u2019ll get an unlock code to enter here. Free for 7 days, then \u00A33 a month unless you cancel."
-                : "paid".equals(acc.kind) ? "Thanks for supporting Unspoilt. Your code: " + prefs.accessState().license.code
-                : "beta".equals(acc.kind) ? "Thanks for testing Unspoilt early. Plans start at \u00A33 a month."
-                : "Everything is unlocked during your free week.";
-        TextView planText = Style.text(this, planSub, 15, Style.STONE, Style.regular(this));
-        planText.setPadding(0, dp(6), 0, 0);
-        plan.addView(planText);
-        if (!"paid".equals(acc.kind)) {
-            plan.addView(Style.primary(this, "new".equals(acc.kind) ? "Try free for 7 days" : "Get Unspoilt \u00B7 from \u00A33", v -> openUrl(Access.PLANS_URL)), pillLp(16));
-        }
-        plan.addView(Style.secondary(this, "paid".equals(acc.kind) ? "Use a different code" : "I have a code", v -> enterCode()), pillLp(10));
-        root.addView(plan);
-
-        // ----- The Unspoilt browser (test) -----
-        LinearLayout web = panel(36);
-        web.addView(Style.text(this, "Unspoilt browser (test)", 18, Style.PAPER, Style.semibold(this)));
-        TextView webText = Style.text(this, "TikTok and YouTube inside Unspoilt. Comments are checked before they reach the screen, using your films and modes below.", 15, Style.STONE, Style.regular(this));
-        webText.setPadding(0, dp(6), 0, 0);
-        web.addView(webText);
-        web.addView(Style.primary(this, "Open TikTok and YouTube", v -> startActivity(new Intent(this, BrowserActivity.class))), pillLp(16));
-        root.addView(web);
-
-        // ----- Modes -----
-        LinearLayout modes = panel(36);
-        modes.addView(toggle("Filtering", "Covers a comment section if any comment spoils your films, plus captions and videos that mention them. Clean sections stay open.",
-                prefs.enabled(), checked -> prefs.setEnabled(checked)));
-        View divider = new View(this);
-        divider.setBackgroundColor(Style.HAIRLINE);
-        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
-        divLp.topMargin = dp(18);
-        divLp.bottomMargin = dp(18);
-        modes.addView(divider, divLp);
-        modes.addView(toggle("Bunker mode", "Black out every video about these films or their franchise and mute it. Swipe to skip. Every comments section is covered too.",
-                prefs.bunker(), checked -> prefs.setBunker(checked)));
-        root.addView(modes);
-
+        if (!acc.unlocked) addPlan(acc); // nothing works without a plan, so it comes first
         // ----- Films -----
-        TextView filmsTitle = Style.title(this, "Films you haven\u2019t seen", 24);
-        filmsTitle.setPadding(dp(4), dp(40), 0, dp(2));
+        TextView filmsTitle = Style.title(this, "What haven\u2019t you seen yet?", 34);
+        filmsTitle.setPadding(dp(4), dp(36), 0, dp(8));
         root.addView(filmsTitle);
+        TextView filmsHelp = Style.text(this, "Add your films, then tap TikTok or YouTube below.", 16, Style.STONE, Style.regular(this));
+        filmsHelp.setPadding(dp(4), 0, 0, dp(6));
+        root.addView(filmsHelp);
 
         final List<SpoilerMatcher.Film> films = prefs.films();
         if (films.isEmpty()) {
@@ -255,7 +228,42 @@ public class MainActivity extends Activity {
         root.addView(addBtn, pillLp(12));
         root.addView(addStatus);
 
-        TextView privacy = Style.text(this, "Unspoilt reads text only inside TikTok and YouTube. On videos about your films, the comments and caption are sent to Unspoilt\u2019s server for an AI spoiler check, without your name or account. It also goes online for film word lists and to check your unlock code.", 14, Style.MUTED, Style.regular(this));
+        // ----- Modes -----
+        LinearLayout modes = panel(36);
+        modes.addView(toggle("Filtering", "Hides comments and captions that spoil your films, before they reach the screen.",
+                prefs.enabled(), checked -> prefs.setEnabled(checked)));
+        View divider = new View(this);
+        divider.setBackgroundColor(Style.HAIRLINE);
+        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
+        divLp.topMargin = dp(18);
+        divLp.bottomMargin = dp(18);
+        modes.addView(divider, divLp);
+        modes.addView(toggle("Bunker mode", "Also removes videos about your films, and every comment under any you open.",
+                prefs.bunker(), checked -> prefs.setBunker(checked)));
+        root.addView(modes);
+
+        if (acc.unlocked) addPlan(acc);
+
+        // ----- Extra: covers on top of the normal apps -----
+        LinearLayout over = panel(14);
+        boolean on = isServiceOn();
+        over.addView(Style.text(this, "Use the normal apps too", 18, Style.PAPER, Style.semibold(this)));
+        TextView overText = Style.text(this, on ? "On. Unspoilt also covers spoilers in the TikTok and YouTube apps. It has to read the screen first, so the tabs below are safer."
+                : "Optional. Unspoilt can also cover spoilers in the TikTok and YouTube apps, but it has to read the screen first, so the tabs below are safer.", 15, Style.STONE, Style.regular(this));
+        overText.setPadding(0, dp(6), 0, 0);
+        over.addView(overText);
+        if (on) {
+            over.addView(Style.secondary(this, "Accessibility settings", v -> openAccessibilitySettings()), pillLp(16));
+        } else {
+            over.addView(Style.secondary(this, "Turn on for the apps", v -> showDisclosure()), pillLp(16));
+            TextView help = Style.text(this, "If Android says \u201Crestricted setting\u201D, open app info, tap \u22EE in the top corner, choose Allow restricted settings, then try again.", 14, Style.MUTED, Style.regular(this));
+            help.setPadding(0, dp(12), 0, 0);
+            over.addView(help);
+            over.addView(link("Open app info", v -> openAppInfo()));
+        }
+        root.addView(over);
+
+        TextView privacy = Style.text(this, "In the tabs below, everything is checked on your phone. If you turn on covers for the normal apps, comments and captions on videos about your films are also sent to Unspoilt\u2019s server for an AI spoiler check, without your name or account. It also goes online for film word lists and to check your unlock code.", 14, Style.MUTED, Style.regular(this));
         privacy.setGravity(Gravity.CENTER);
         privacy.setPadding(dp(8), dp(40), dp(8), 0);
         root.addView(privacy);
@@ -344,20 +352,6 @@ public class MainActivity extends Activity {
     }
 
     /** Re-check a saved code about twice a day, for renewals and cancellations. */
-    private void refreshLicense() {
-        final Access.State st = prefs.accessState();
-        if (st.license == null || System.currentTimeMillis() - st.license.checkedAt < 12 * 3600_000L) return;
-        final String device = prefs.deviceId();
-        new Thread(() -> {
-            try {
-                final Access.License lic = Access.checkCode(st.license.code, device);
-                runOnUiThread(() -> { prefs.setLicense(lic); if (!isFinishing()) render(); });
-            } catch (Exception ignored) {
-                // Offline: the saved code keeps working for up to 14 days.
-            }
-        }).start();
-    }
-
     private void addFilm(String typed, FilmCatalog.Words found) {
         if (isFinishing()) return;
         List<SpoilerMatcher.Film> copy = new ArrayList<>(prefs.films());
@@ -380,36 +374,6 @@ public class MainActivity extends Activity {
                     .setPositiveButton("OK", null)
                     .show();
         }
-    }
-
-    /** Fetch newer catalog lists for films added earlier, at most once a day each. */
-    private void refreshCatalog() {
-        final List<SpoilerMatcher.Film> films = prefs.films();
-        final long now = System.currentTimeMillis();
-        boolean due = false;
-        for (SpoilerMatcher.Film f : films) if (!f.catalogId.isEmpty() && now - f.autoChecked > 86_400_000L) due = true;
-        if (!due) return;
-        new Thread(() -> {
-            List<SpoilerMatcher.Film> out = new ArrayList<>();
-            boolean changed = false;
-            for (SpoilerMatcher.Film f : films) {
-                if (!f.catalogId.isEmpty() && now - f.autoChecked > 86_400_000L) {
-                    try {
-                        FilmCatalog.Words w = FilmCatalog.downloadFilm(f.catalogId);
-                        if (w != null) { out.add(f.withCatalog(w, now)); changed = true; continue; }
-                    } catch (Exception ignored) { }
-                }
-                out.add(f);
-            }
-            if (!changed) return;
-            runOnUiThread(() -> {
-                // Only save if the list wasn't changed meanwhile.
-                if (SpoilerMatcher.encode(prefs.films()).equals(SpoilerMatcher.encode(films))) {
-                    prefs.setFilms(out);
-                    if (!isFinishing()) render();
-                }
-            });
-        }).start();
     }
 
     private void editFilm(final List<SpoilerMatcher.Film> films, final int index) {
