@@ -54,13 +54,27 @@
 
   // Everything readable about a video tile: visible text plus link labels.
   function itemText(el) {
-    let text = el.textContent || "";
-    const ownCover = el.querySelector(":scope > [data-unspoilt-cover]");
-    if (ownCover) text = text.replace(ownCover.textContent, "");
+    const text = spacedText(el);
     const labels = [...el.querySelectorAll("[aria-label],[title]")]
       .map((a) => a.getAttribute("aria-label") || a.getAttribute("title"))
       .join(" ");
     return (text + " " + labels).replace(/\s+/g, " ").trim().slice(0, 3000);
+  }
+  // The words in a tile, without our own cover. Sites often leave no space in the page between a
+  // length, title and channel ("12:34" + "Thor trailer"), which would hide a film's name inside a
+  // longer word, so separate pieces of text get a space. Bold inside a sentence doesn't.
+  const piece = (n) => (/^(B|I|EM|STRONG|MARK)$/.test(n.parentNode.nodeName) ? n.parentNode : n);
+  function spacedText(el) {
+    const covered = !!el.querySelector("[data-unspoilt-cover]");
+    const walker = document.createTreeWalker(el, 4); // 4 = text only: much faster than visiting every element
+    let t = "", last = null;
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (covered && n.parentNode.closest("[data-unspoilt-cover]")) continue;
+      const now = piece(n);
+      t += (last && (last === now || last.nextSibling === now) ? "" : " ") + n.data;
+      last = now;
+    }
+    return t;
   }
   const markerOf = (t) => t.length + ":" + t.slice(0, 200);
 

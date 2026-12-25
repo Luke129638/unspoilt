@@ -200,6 +200,23 @@ const ytComment = (t) => `<ytd-comment-thread-renderer><ytd-comment-view-model><
   check("Bunker: 'Show anyway' reveals and stays revealed after rescan", !tiles[0].classList.contains("unspoilt-covered"));
   check("Bunker: covered tile not re-covered in a loop", w.document.querySelectorAll("[data-unspoilt-cover]").length === 1);
 
+  // Sites often leave no space in the page between a video's length, title and channel.
+  env = makeChrome({ mode: "keywords", bunker: true }, fakeClaude());
+  w = loadPage("https://www.youtube.com/shorts/x", `<div id="grid">` + [
+    "<div>12:34</div><h3>Avengers trailer reaction</h3><div>Film Fan</div>", // word at the start of a title
+    "<h3>Everything we know about Thor</h3><div>Film Fan</div>",              // at the end
+    "<a>@filmfan</a><span>Loki edit</span><span>2K</span>",
+    "<h3>All the <b>Aven</b>gers ranked</h3>",                               // bold inside a word doesn't split it
+    "<h3>New clip<br>Thor<br>and friends</h3>",
+    "<div>12:34</div><h3>Easy pasta recipe</h3><div>Author</div>"
+  ].map((t) => `<ytd-reel-video-renderer>${t}</ytd-reel-video-renderer>`).join("") + "</div>", env.pageChrome);
+  await sleep(100);
+  const covered = () => [...w.document.querySelectorAll("ytd-reel-video-renderer")].map((e) => !!e.querySelector(":scope > [data-unspoilt-cover]")).join();
+  check("Bunker: film name next to other text with no space is still caught", covered() === "true,true,true,true,true,false");
+  const firstCover = w.document.querySelector("[data-unspoilt-cover]");
+  await sleep(2300); // safety-net rescan
+  check("Bunker: those covers stay put on a rescan", covered() === "true,true,true,true,true,false" && w.document.querySelector("[data-unspoilt-cover]") === firstCover);
+
   // ---- 8. Bunker mode: watch page ----
   env = makeChrome({ mode: "ai", apiKey: "sk", bunker: true }, fakeClaude());
   apiCalls = [];
