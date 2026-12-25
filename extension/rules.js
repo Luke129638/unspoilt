@@ -7,6 +7,7 @@
 //   context  – where to read the current video's title, which helps the AI judge comments
 //   items    – video tiles, Shorts and feed videos (Bunker mode hides these)
 //   player   – the main video player, plus where to read its title and description
+//              (tile: videos that play inside a tile from the items list, which has its own cover)
 self.UNSPOILT_RULES = {
   youtube: {
     match: /(^|\.)youtube\.com$/,
@@ -45,7 +46,9 @@ self.UNSPOILT_RULES = {
     ],
     player: {
       box: ["ytd-watch-flexy #movie_player", "#movie_player", "#player-container-id", "#player"],
-      about: ["ytd-watch-metadata", "#above-the-fold", "ytm-slim-video-metadata-section-renderer", "ytm-slim-video-information-renderer"]
+      about: ["ytd-watch-metadata", "#above-the-fold", "ytm-slim-video-metadata-section-renderer", "ytm-slim-video-information-renderer",
+        "ytd-reel-video-renderer[is-active] h2"], // Shorts
+      tile: "ytd-reel-video-renderer"
     }
   },
   tiktok: {

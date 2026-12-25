@@ -174,7 +174,7 @@
     }
 
     const box = first(rule.player.box);
-    if (!box || !aboutText) return;
+    if (!box || !aboutText || (rule.player.tile && about.closest(rule.player.tile))) return; // a Short already has its tile cover
     const marker = markerOf(aboutText);
     if (box.dataset.unspoiltItem === marker) return;
     box.dataset.unspoiltItem = marker;
