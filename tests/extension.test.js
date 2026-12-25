@@ -284,6 +284,32 @@ const ytComment = (t) => `<ytd-comment-thread-renderer><ytd-comment-view-model><
   await sleep(150);
   check("guard: switched back on hides again until checked", !w.document.documentElement.classList.contains("unspoilt-off"));
 
+  // Bunker mode: the site reuses a tile, then the open page, for a video about a film
+  env = makeChrome({ mode: "keywords", bunker: true }, fakeClaude());
+  w = loadPage("https://www.youtube.com/watch?v=r1", `<div id="movie_player"></div><ytd-watch-metadata><h1>Cooking pasta</h1></ytd-watch-metadata>
+    <div id="comments">${ytComment("so good")}</div>
+    <ytd-rich-item-renderer><a href="/watch?v=r2">Cat video</a></ytd-rich-item-renderer>
+    <ytd-rich-item-renderer><a href="/watch?v=r3">Dog video</a></ytd-rich-item-renderer>`, env.pageChrome);
+  await sleep(400);
+  const reusedTiles = [...w.document.querySelectorAll("ytd-rich-item-renderer")];
+  const isCovered = (el) => !!el.querySelector(":scope > [data-unspoilt-cover]");
+  check("reused: nothing covered to begin with", !w.document.querySelector("[data-unspoilt-cover]"));
+  reusedTiles[0].querySelector("a").firstChild.data = "Avengers trailer";
+  await sleep(80);
+  check("reused: a tile that becomes a film video is covered straight away", isCovered(reusedTiles[0]));
+  check("reused: the tile next to it is left alone", !isCovered(reusedTiles[1]));
+  w.document.querySelector("h1").textContent = "Avengers breakdown";
+  await sleep(80);
+  check("reused: the player is covered straight away when the next video is about a film", isCovered(w.document.querySelector("#movie_player")));
+  check("reused: its comments are hidden with it", w.document.querySelector("#content-text").classList.contains("unspoilt-hidden"));
+  await sleep(400);
+  reusedTiles[0].querySelector("a").firstChild.data = "";
+  await sleep(60);
+  check("reused: a half-changed tile keeps its cover", isCovered(reusedTiles[0]));
+  reusedTiles[0].querySelector("a").firstChild.data = "Bird video";
+  await sleep(400);
+  check("reused: the cover comes off once the tile shows something else", !isCovered(reusedTiles[0]));
+
   // No code yet: Unspoilt stays off
   env = makeChrome({ locked: true, mode: "keywords" }, fakeClaude());
   w = loadPage("https://www.youtube.com/watch?v=l", `<div>${ytComment("Thor dies")}</div>`, env.pageChrome);
