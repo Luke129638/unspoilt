@@ -50,4 +50,18 @@ for (const f of ["extension/page-filter.js", "android/app/src/main/assets/unspoi
     if (fs.readFileSync(path.join(root, f), "utf8") !== (f.startsWith("extension/") ? ext : out)) { console.error("FAIL " + f + " is out of date: run node tools/build_app_page.js"); process.exit(1); }
   } else fs.writeFileSync(path.join(root, f), f.startsWith("extension/") ? ext : out);
 }
+// The Android app shows the Windows app's own "My films" page. A phone can't scan itself, so the
+// login card there offers the ordinary login page instead of a QR code.
+const swap = (s, a, b) => { if (!s.includes(a)) throw new Error("app.html changed: " + a); return s.replace(a, b); };
+let films = read("desktop/app.html");
+films = swap(films, '<script src="defaults.js">', '<script src="android-bridge.js"></script><script src="defaults.js">');
+films = swap(films, "Log in once, no typing", "Log in to TikTok");
+films = swap(films, "Show QR code", "Log in");
+films = swap(films, "Scan the code with your phone’s camera and tap Confirm in TikTok. You stay logged in after that.", "You stay logged in after the first time.");
+const copies = { "desktop/defaults.js": read("extension/defaults.js"), "android/app/src/main/assets/app.html": films, "android/app/src/main/assets/app.js": read("desktop/app.js"),
+  "android/app/src/main/assets/defaults.js": read("extension/defaults.js"), "android/app/src/main/assets/android-bridge.js": read("app-browser/android-bridge.js") };
+for (const [f, text] of Object.entries(copies)) {
+  if (process.argv[2] !== "--check") fs.writeFileSync(path.join(root, f), text);
+  else if (read(f) !== text) { console.error("FAIL " + f + " is out of date: run node tools/build_app_page.js"); process.exit(1); }
+}
 console.log(process.argv[2] === "--check" ? "App page script is up to date" : "Built app page script (" + out.length + " characters)");

@@ -12,8 +12,10 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -22,6 +24,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.webkit.WebViewAssetLoader;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
@@ -45,16 +48,17 @@ import java.util.Set;
  */
 public class BrowserActivity extends Activity {
 
-    private static final String[] NAMES = {"TikTok", "YouTube"};
-    private static final String[] HOMES = {"https://www.tiktok.com/", "https://m.youtube.com/"};
+    private static final String[] NAMES = {"My films", "TikTok", "YouTube"};
+    private static final String[] HOMES = {"https://appassets.androidplatform.net/assets/app.html", "https://www.tiktok.com/", "https://m.youtube.com/"};
+    private static final int FILMS = 0, TIKTOK = 1;
     private static final Set<String> ORIGINS = new HashSet<>(Arrays.asList(
             "https://tiktok.com", "https://*.tiktok.com", "https://youtube.com", "https://*.youtube.com"));
 
     private Prefs prefs;
-    private final WebView[] webs = new WebView[2];
+    private final WebView[] webs = new WebView[3];
     private LinearLayout screen;
     private FrameLayout holder;
-    private LinearLayout bar;
+    private TabBar bar;
     private LinearLayout loginStrip;
     private TextView loginBack;
     private TextView loginWhy;
@@ -68,6 +72,7 @@ public class BrowserActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = new Prefs(this);
+        prefs.startTrial(this);
         if (Build.VERSION.SDK_INT < 35) {
             getWindow().setStatusBarColor(Style.INK);
             getWindow().setNavigationBarColor(Style.INK);
@@ -75,6 +80,8 @@ public class BrowserActivity extends Activity {
         screen = new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL);
         screen.setBackgroundColor(Style.INK);
+        bar = new TabBar(this, n -> show(n, true), this::goBack, this::openMenu);
+        screen.addView(bar);
         // Shown on login pages: a clear way back, as you can watch without an account.
         loginStrip = new LinearLayout(this);
         loginStrip.setGravity(Gravity.CENTER_VERTICAL);
@@ -92,12 +99,6 @@ public class BrowserActivity extends Activity {
         screen.addView(loginStrip);
         holder = new FrameLayout(this);
         screen.addView(holder, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        bar = TabBar.make(this, 1, n -> { if (n == 0) openFilms(); else show(n - 1, true); });
-        TextView report = Style.text(this, "Report", 13, Style.MUTED, Style.regular(this)); // test version only
-        report.setGravity(Gravity.CENTER);
-        report.setOnClickListener(v -> copyReport());
-        bar.addView(report, new LinearLayout.LayoutParams(Style.dp(this, 72), Style.dp(this, 54)));
-        screen.addView(bar);
         setContentView(screen);
         screen.setOnApplyWindowInsetsListener((v, in) -> {
             if (fullscreen != null) {
@@ -124,9 +125,116 @@ public class BrowserActivity extends Activity {
         show(state == null ? getIntent().getIntExtra("tab", 0) : state.getInt("tab", 0), false);
     }
 
-    private void openFilms() {
-        startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
-        overridePendingTransition(0, 0);
+    private void goBack() {
+        if (webs[current] == null) return;
+        if (webs[current].canGoBack()) webs[current].goBack(); else webs[current].loadUrl(HOMES[current]);
+    }
+
+    private void openMenu(View v) {
+        android.widget.PopupMenu m = new android.widget.PopupMenu(this, v);
+        m.getMenu().add("Log in to TikTok").setOnMenuItemClickListener(i -> { logIn(); return true; });
+        if (current != FILMS) m.getMenu().add("Copy report").setOnMenuItemClickListener(i -> { copyReport(); return true; });
+        m.getMenu().add("Covers for the normal apps").setOnMenuItemClickListener(i -> { startActivity(new Intent(this, MainActivity.class)); return true; });
+        m.show();
+    }
+
+    private void logIn() {
+        show(TIKTOK, false);
+        if (webs[TIKTOK] != null) webs[TIKTOK].loadUrl("https://www.tiktok.com/login");
+    }
+
+    /** The Windows app's "My films" page, loaded from inside this app. */
+    private WebView makeFilms() {
+        WebView w = new WebView(this);
+        w.setBackgroundColor(Style.INK);
+        w.getSettings().setJavaScriptEnabled(true);
+        w.getSettings().setAllowFileAccess(false);
+        w.getSettings().setAllowContentAccess(false);
+        w.addJavascriptInterface(new FilmsPage(), "UnspoiltApp"); // only ever this app's own page: see below
+        final WebViewAssetLoader assets = new WebViewAssetLoader.Builder()
+                .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
+        w.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest r) {
+                return assets.shouldInterceptRequest(r.getUrl());
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest r) {
+                return true; // never leaves the page
+            }
+        });
+        return w;
+    }
+
+    private final class FilmsPage {
+        @JavascriptInterface
+        public String get() {
+            try {
+                JSONArray films = new JSONArray();
+                for (SpoilerMatcher.Film f : prefs.films()) {
+                    JSONObject o = new JSONObject().put("title", f.title).put("keywords", new JSONArray(f.keywords)).put("franchise", new JSONArray(f.franchise));
+                    if (!f.catalogId.isEmpty()) {
+                        o.put("auto", new JSONObject().put("id", f.catalogId).put("keywords", new JSONArray(f.autoKeywords))
+                                .put("franchise", new JSONArray(f.autoFranchise)).put("checked", f.autoChecked));
+                    }
+                    films.put(o);
+                }
+                return new JSONObject().put("enabled", prefs.enabled()).put("bunker", prefs.bunker()).put("watchlist", films).toString();
+            } catch (JSONException e) {
+                throw new IllegalStateException(e); // never happens: only strings, numbers and booleans
+            }
+        }
+
+        @JavascriptInterface
+        public void save(String json) {
+            try {
+                JSONObject s = new JSONObject(json);
+                final List<SpoilerMatcher.Film> films = new ArrayList<>();
+                JSONArray list = s.getJSONArray("watchlist");
+                for (int i = 0; i < list.length(); i++) {
+                    JSONObject o = list.getJSONObject(i), auto = o.optJSONObject("auto");
+                    films.add(auto == null ? new SpoilerMatcher.Film(o.getString("title"), strings(o, "keywords"), strings(o, "franchise"))
+                            : new SpoilerMatcher.Film(o.getString("title"), strings(o, "keywords"), strings(o, "franchise"),
+                            auto.optString("id"), strings(auto, "keywords"), strings(auto, "franchise"), auto.optLong("checked")));
+                }
+                final boolean enabled = s.optBoolean("enabled", true), bunker = s.optBoolean("bunker");
+                runOnUiThread(() -> {
+                    prefs.setFilms(films);
+                    prefs.setEnabled(enabled);
+                    prefs.setBunker(bunker);
+                    applySettings();
+                });
+            } catch (JSONException ignored) { }
+        }
+
+        @JavascriptInterface
+        public void open(String name) {
+            runOnUiThread(() -> show("youtube".equals(name) ? 2 : "tiktok".equals(name) ? TIKTOK : FILMS, false));
+        }
+
+        @JavascriptInterface
+        public void login() {
+            runOnUiThread(BrowserActivity.this::logIn);
+        }
+    }
+
+    private static List<String> strings(JSONObject o, String key) {
+        List<String> out = new ArrayList<>();
+        JSONArray a = o.optJSONArray(key);
+        for (int i = 0; a != null && i < a.length(); i++) out.add(a.optString(i));
+        return out;
+    }
+
+    /** Test versions work without a code until 31 January 2027, like the Windows test app. */
+    private boolean unlocked() {
+        if (prefs.access().unlocked) return true;
+        try {
+            String v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            return v != null && v.endsWith("-test") && System.currentTimeMillis() < Access.BETA_UNTIL;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return false;
+        }
     }
 
     @Override
@@ -142,7 +250,7 @@ public class BrowserActivity extends Activity {
         String now = settings();
         if (now.equals(settingsNow)) return;
         settingsNow = now;
-        for (int i = 0; i < 2; i++) {
+        for (int i = TIKTOK; i < webs.length; i++) {
             if (webs[i] == null) continue;
             String url = webs[i].getUrl();
             closeFullscreen();
@@ -155,7 +263,7 @@ public class BrowserActivity extends Activity {
     }
 
     private void open(int n, String url) {
-        webs[n] = makeWeb();
+        webs[n] = n == FILMS ? makeFilms() : makeWeb();
         holder.addView(webs[n], new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         webs[n].loadUrl(url);
     }
@@ -164,12 +272,12 @@ public class BrowserActivity extends Activity {
         if (pageCode == null) return;
         if (webs[n] == null) {
             open(n, HOMES[n]);
-        } else if (tapped && n == current && webs[n].getVisibility() == View.VISIBLE) {
+        } else if (tapped && n != FILMS && n == current && webs[n].getVisibility() == View.VISIBLE) {
             webs[n].loadUrl(HOMES[n]); // tapping the open tab goes back to its home page
         }
         current = n;
-        TabBar.select(bar, n + 1);
-        for (int i = 0; i < 2; i++) {
+        bar.select(n);
+        for (int i = 0; i < webs.length; i++) {
             if (webs[i] == null) continue;
             webs[i].setVisibility(i == n ? View.VISIBLE : View.GONE);
             if (i == n) webs[i].onResume(); else webs[i].onPause(); // the hidden tab stops playing
@@ -221,7 +329,7 @@ public class BrowserActivity extends Activity {
             @Override
             public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail d) {
                 // The page crashed or ran out of memory: start the tab again instead of closing the app.
-                for (int i = 0; i < 2; i++) {
+                for (int i = 0; i < webs.length; i++) {
                     if (webs[i] != view) continue;
                     holder.removeView(view);
                     view.destroy();
@@ -279,7 +387,7 @@ public class BrowserActivity extends Activity {
                         .put("franchise", join(f.franchise, f.autoFranchise)));
             }
             return new JSONObject().put("enabled", prefs.enabled()).put("bunker", prefs.bunker())
-                    .put("unlocked", prefs.access().unlocked).put("watchlist", films).toString();
+                    .put("unlocked", unlocked()).put("watchlist", films).toString();
         } catch (JSONException e) {
             throw new IllegalStateException(e); // never happens: only strings and booleans
         }
@@ -337,7 +445,7 @@ public class BrowserActivity extends Activity {
     protected void onResume() {
         super.onResume();
         applySettings();
-        Refresh.run(this, prefs, this::applySettings);
+        Refresh.run(this, prefs, () -> { applySettings(); if (webs[FILMS] != null) webs[FILMS].reload(); });
         if (webs[current] != null) webs[current].onResume();
     }
 

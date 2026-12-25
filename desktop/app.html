@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Unspoilt</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Unspoilt</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; connect-src https://getunspoilt.com">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0A0C12;color:#F4F6FB;font:16px/1.5 Inter,"Segoe UI",system-ui,sans-serif}
@@ -11,6 +11,7 @@ button:hover{color:#F4F6FB}button[aria-pressed=true]{background:#5A6BFF;color:#0
 input[type=text]{flex:1;min-width:0;font:inherit;color:#F4F6FB;background:#0A0C12;border:1px solid rgba(140,153,255,.4);border-radius:99px;padding:11px 18px}
 input[type=checkbox]{width:22px;height:22px;accent-color:#5A6BFF}.main{background:#5A6BFF;color:#080A14}.main:hover{color:#080A14}#msg{min-height:24px;margin-top:10px}
 [hidden]{display:none!important}#notice{height:60px;display:flex;align-items:center;gap:16px;padding:0 16px;background:#11141D;font-size:14px;line-height:1.4}#notice button{flex:none}
+.phone header{display:none}.phone main{padding:28px 18px}.phone h1{font-size:34px}
 </style></head><body>
 <header><button id="back" hidden>← Back</button><button data-t="films" aria-pressed="true">My films</button><button data-t="tiktok">TikTok</button><button data-t="youtube">YouTube</button><span class="gap"></span><button id="login">Log in with QR code</button><button id="report">Copy report</button></header>
 <div id="notice" hidden><button id="home" class="main">← Back</button><span id="why"></span></div>

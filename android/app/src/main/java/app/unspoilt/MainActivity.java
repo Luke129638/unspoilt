@@ -39,7 +39,7 @@ public class MainActivity extends Activity {
 
     private Prefs prefs;
     private LinearLayout root;
-    private LinearLayout bar;
+    private TabBar bar;
     private int insetTop = 0;
     private int insetBottom = 0;
 
@@ -48,12 +48,6 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         prefs = new Prefs(this);
         prefs.startTrial(this);
-        // Opened from the home screen and ready to go: straight into the browser.
-        if (savedInstanceState == null && Intent.ACTION_MAIN.equals(getIntent().getAction()) && prefs.access().unlocked && !prefs.films().isEmpty()) {
-            openTab(0);
-            finish();
-            return;
-        }
         if (Build.VERSION.SDK_INT < 35) {
             getWindow().setStatusBarColor(Style.INK);
             getWindow().setNavigationBarColor(Style.INK);
@@ -68,9 +62,10 @@ public class MainActivity extends Activity {
         LinearLayout screen = new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL);
         screen.setBackgroundColor(Style.INK);
-        screen.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
-        bar = TabBar.make(this, 0, n -> { if (n > 0) openTab(n - 1); });
+        bar = new TabBar(this, this::openTab, this::finish, v -> { });
+        bar.select(-1);
         screen.addView(bar);
+        screen.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(screen);
 
         // Keep the content clear of the status bar and the gesture bar.
@@ -115,8 +110,8 @@ public class MainActivity extends Activity {
     }
 
     private void applyPadding() {
-        root.setPadding(dp(22), insetTop + dp(28), dp(22), dp(48));
-        bar.setPadding(0, 0, 0, insetBottom);
+        root.setPadding(dp(22), dp(12), dp(22), insetBottom + dp(48));
+        bar.setPadding(dp(8), insetTop, dp(4), 0);
     }
 
     @Override
