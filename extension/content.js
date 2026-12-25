@@ -332,7 +332,46 @@
       if (settings.enabled && settings.watchlist.length && self.unspoiltAccess(settings, Date.now()).unlocked) scanComments();
     });
   }
-  function onMutations() {
+
+  // Bunker mode: sites reuse a tile, or the open page, for another video by changing the words
+  // inside it. If the new video is about a film, cover it before the browser draws it. Only ever
+  // adds covers: taking them off waits for the usual check, so a half-changed tile can't blink.
+  const tileSelector = rule.items.join(","), aboutSelector = rule.player.about.join(",");
+  const reused = new Set(); // places whose contents changed since the last frame
+  function noteReused(records) {
+    let last = null;
+    for (const r of records) {
+      const el = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+      if (!el || el === last) continue;
+      last = el;
+      const about = el.closest(aboutSelector);
+      if (about) reused.add(about);
+      let tile = el.closest(tileSelector);
+      for (let p = tile; p; p = p.parentElement && p.parentElement.closest(tileSelector)) tile = p; // outermost
+      if (tile) reused.add(tile);
+    }
+  }
+  let videoFrameQueued = false;
+  function coverReusedBeforePaint(records) {
+    noteReused(records);
+    if (!reused.size || videoFrameQueued) return;
+    videoFrameQueued = true;
+    nextFrame(() => {
+      videoFrameQueued = false;
+      const changed = [...reused];
+      reused.clear();
+      if (!settings.bunker || !settings.enabled || !settings.watchlist.length || !self.unspoiltAccess(settings, Date.now()).unlocked) return;
+      const related = (el) => el.isConnected && !el.closest(".unspoilt-covered") && broadVerdict(itemText(el), settings.watchlist).spoiler;
+      if (changed.some((el) => el.matches(aboutSelector) && related(el))) {
+        scanPlayer();
+        scanComments(); // a newly opened film video hides its comments too
+      }
+      if (changed.some((el) => el.matches(tileSelector) && related(el))) scanItems();
+    });
+  }
+
+  function onMutations(records) {
+    if (settings.bunker) coverReusedBeforePaint(records);
     scanCommentsBeforePaint();
     scheduleScan(); // videos, tiles and the player (Bunker mode)
   }
