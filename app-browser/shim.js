@@ -12,7 +12,8 @@
     // The app has already checked the plan or code.
     license: given.unlocked ? { code: "app", active: true, plan: "monthly", until: now + 30 * 864e5, checkedAt: now } : null
   };
-  self.unspoiltAppSettings = saved;
+  self.unspoiltNetSettings = Promise.resolve(saved);
+  self.unspoiltNetSettings.now = saved;
   self.unspoiltApi = {
     storage: {
       local: { async get(defaults) { return Object.assign({}, defaults, saved); }, async set() {} },

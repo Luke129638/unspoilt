@@ -6,7 +6,7 @@ const PAGE = fs.readFileSync(path.join(__dirname, "unspoilt-page.js"), "utf8");
 const HOMES = { tiktok: "https://www.tiktok.com/", youtube: "https://www.youtube.com/" };
 const TEST_ENDS = Date.UTC(2027, 1, 1); // the test version stops filtering after 31 January 2027
 const BAR = 56, NOTICE = 60;
-const LOGIN = "https://www.tiktok.com/login"; // TikTok's own list: QR code, phone, email, Facebook...
+const LOGIN = "https://www.tiktok.com/login/qrcode"; // scan with your phone; "Go back" there lists the other ways
 // "google", "login" or "" for the page a tab is on.
 const loginPage = (v) => {
   try {

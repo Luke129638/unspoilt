@@ -1,9 +1,11 @@
 {
   "manifest_version": 3,
   "name": "Unspoilt",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Blurs film spoilers in YouTube and TikTok comments, using AI or your own keywords.",
-  "permissions": ["storage"],
+  "permissions": [
+    "storage"
+  ],
   "host_permissions": [
     "https://api.anthropic.com/*",
     "https://getunspoilt.com/*"
@@ -17,8 +19,27 @@
         "*://*.youtube.com/*",
         "*://*.tiktok.com/*"
       ],
-      "js": ["defaults.js", "rules.js", "content.js"],
-      "css": ["content.css"],
+      "js": [
+        "page-filter.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "*://*.youtube.com/*",
+        "*://*.tiktok.com/*"
+      ],
+      "js": [
+        "defaults.js",
+        "page-settings.js",
+        "rules.js",
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
       "run_at": "document_start"
     }
   ],

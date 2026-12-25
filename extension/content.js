@@ -200,8 +200,10 @@
       const key = tileKey(el, marker);
       el.dataset.unspoiltItem = marker;
       el.dataset.unspoiltKey = key;
-      const v = broadVerdict(t, settings.watchlist);
-      if (v.spoiler && el.dataset.unspoiltRevealed !== key) cover(el, v, "Hidden by Bunker mode", false);
+      let v = broadVerdict(t, settings.watchlist);
+      // Outside Bunker mode, only cover videos whose title sounds like it gives something away.
+      if (v.spoiler && !settings.bunker && !self.unspoiltSpoilerTalk(t)) v = { spoiler: false };
+      if (v.spoiler && el.dataset.unspoiltRevealed !== key) cover(el, v, settings.bunker ? "Hidden by Bunker mode" : "This title may give something away", false);
       else uncover(el); // clean, or the user chose to show it
     }
   }
@@ -316,9 +318,12 @@
     // Names, cast and hashtags are caught straight away. Comments that might spoil without
     // naming anything ("the hammer guy...") go to the AI check, but only under videos about
     // the person's films, where those comments actually turn up.
-    const kv = keywordVerdict(text, settings.watchlist);
-    if (kv.spoiler || settings.mode !== "ai" || (!settings.apiKey && !pageAboutFilm())) {
-      verdicts.set(text, kv);
+    // Without the AI, spoiler talk ("he dies at the end") is hidden there too.
+    const film = pageAboutFilm();
+    const useAi = settings.mode === "ai" && (settings.apiKey || film);
+    const kv = film && !useAi ? self.unspoiltFilmPageVerdict(text, settings.watchlist, film) : keywordVerdict(text, settings.watchlist);
+    if (kv.spoiler || !useAi) {
+      if (!film) verdicts.set(text, kv); // the same words may be harmless under another video
       return apply(el, kv);
     }
 
@@ -340,6 +345,15 @@
 
   function scanComments() {
     aboutFresh = false;
+    const before = aboutValue;
+    if (pageAboutFilm() !== before) {
+      // The title arrived after the comments, or a new video opened: check them again.
+      document.querySelectorAll("[data-unspoilt-text]").forEach((el) => {
+        if (el.classList.contains("unspoilt-revealed")) return;
+        clearMarks(el);
+        delete el.dataset.unspoiltText;
+      });
+    }
     for (const el of outermost(rule.text)) {
       const text = textOf(el) || pictureText(el);
       const previous = el.dataset.unspoiltText;
@@ -381,10 +395,8 @@
     const on = settings.enabled && settings.watchlist.length && isUnlocked();
     setOff(!on);
     if (!on) return;
-    if (settings.bunker) {
-      scanPlayer();
-      scanItems();
-    }
+    if (settings.bunker) scanPlayer();
+    scanItems();
     scanComments();
   }
 
@@ -405,7 +417,7 @@
     nextFrame(() => {
       frameQueued = false;
       if (settings.enabled && settings.watchlist.length && self.unspoiltAccess(settings, Date.now()).unlocked) {
-        if (settings.bunker) scanItems(true);
+        scanItems(true);
         scanComments();
       }
     });
@@ -416,14 +428,15 @@
   }
 
   // Worked out once per pass over the comments, not once per comment (it measures the page).
-  let aboutKey = null, aboutValue = false, aboutFresh = false;
+  let aboutKey = null, aboutValue = "", aboutFresh = false;
   function pageAboutFilm() {
     if (aboutFresh) return aboutValue;
     aboutFresh = true;
-    const ctx = pageContext() || "";
+    const about = onScreen(rule.player.about);
+    const ctx = ((pageContext() || "") + " " + (about ? itemText(about) : "")).trim();
     if (ctx !== aboutKey) {
       aboutKey = ctx;
-      aboutValue = !!ctx && broadVerdict(ctx, settings.watchlist).spoiler;
+      aboutValue = ctx ? broadVerdict(ctx, settings.watchlist).film || "" : "";
     }
     return aboutValue;
   }
@@ -460,6 +473,7 @@
       waiting.delete(id);
       const v = response && response.results
         ? response.results[id] || { spoiler: false }
+        : pageAboutFilm() ? self.unspoiltFilmPageVerdict(text, settings.watchlist, pageAboutFilm())
         : keywordVerdict(text, settings.watchlist); // AI failed: fall back to keywords
       if (response && response.results) verdicts.set(text, v);
       if (el && el.isConnected && el.dataset.unspoiltText === text) apply(el, v);

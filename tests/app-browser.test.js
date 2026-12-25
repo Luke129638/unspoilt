@@ -39,6 +39,35 @@ function page(url, settings, reply, html) {
   const m = j.frameworkUpdates.entityBatchUpdate.mutations.map((x) => x.payload.commentEntityPayload.properties.content.content);
   check("YouTube spoiler comment hidden, clean one kept", m[0] === "Spoiler hidden by Unspoilt" && m[1] === "first");
 
+  // Spoilers that never name the film, under a video about it
+  const pages = { "/api/recommend/item_list/": { itemList: [{ id: "77", desc: "Starfall trailer", video: {} }, { id: "88", desc: "cat", video: {} }] },
+    "/api/comment/list/?aweme_id=77": { comments: [{ cid: "1", text: "he dies at the end" }, { cid: "2", text: "what song is this" }, { cid: "3", text: "", image_list: [{}] }] },
+    "/api/comment/list/?aweme_id=88": { comments: [{ cid: "1", text: "my cat dies when I leave" }] } };
+  w = page("https://www.tiktok.com/", {}, {});
+  const get = async (win, u) => JSON.parse(win.__unspoiltFilterText(JSON.stringify(pages[u]), "https://www.tiktok.com" + u));
+  await get(w, "/api/recommend/item_list/");
+  j = await get(w, "/api/comment/list/?aweme_id=77");
+  check("unnamed spoiler hidden under a video about the film", j.comments[0].text === "Spoiler hidden by Unspoilt");
+  check("harmless comment under that video still shows", j.comments[1].text === "what song is this");
+  check("picture comment under that video hidden", j.comments[2].image_list === null);
+  check("the same words under a cat video are left alone", /my cat/.test((await get(w, "/api/comment/list/?aweme_id=88")).comments[0].text));
+  w = page("https://www.tiktok.com/", { bunker: true }, {});
+  w.__unspoiltFilterText(JSON.stringify({ itemList: pages["/api/recommend/item_list/"].itemList }), "x");
+  check("Bunker mode hides every comment under a film video", (await get(w, "/api/comment/list/?aweme_id=77")).comments.every((c) => c.text === "Spoiler hidden by Unspoilt"));
+  w = page("https://www.tiktok.com/", {}, {});
+  j = JSON.parse(w.__unspoiltFilterText(JSON.stringify({ itemList: [{ id: "5", desc: "omg", video: {}, stickersOnItem: [{ stickerText: ["Starfall 2 ending explained"] }] }, { id: "6", desc: "ok", video: {} }], sug_list: [{ content: "starfall who dies" }, { content: "cats" }] }), "x"));
+  check("spoiler written on the video itself is caught", j.itemList.length === 1 && j.itemList[0].id === "6");
+  check("spoiler search suggestion removed", j.sug_list.length === 1);
+  w = page("https://www.tiktok.com/", {}, {});
+  const ssr = { x: { itemInfo: { itemStruct: { id: "9", desc: "Starfall 2 new look", video: {} } } }, pad: "x".repeat(600) };
+  check("the first video, built into the page, is checked too", w.eval("JSON.parse(" + JSON.stringify(JSON.stringify(ssr)) + ").x.itemInfo.itemStruct.desc") === "Spoiler hidden by Unspoilt");
+  w = page("https://www.youtube.com/watch?v=abc123", {}, {});
+  w.__unspoiltFilterText(JSON.stringify({ videoDetails: { videoId: "abc123", title: "Starfall 2 review" } }), "https://www.youtube.com/youtubei/v1/player");
+  j = JSON.parse(w.__unspoiltFilterText(JSON.stringify({ a: [{ commentEntityPayload: { properties: { content: { content: "cannot believe he survived" } } } }, { commentEntityPayload: { properties: { content: { content: "nice review" } } } }] }), "https://www.youtube.com/youtubei/v1/next"));
+  check("YouTube: unnamed spoiler hidden under a video about the film", j.a[0].commentEntityPayload.properties.content.content === "Spoiler hidden by Unspoilt" && j.a[1].commentEntityPayload.properties.content.content === "nice review");
+  j = JSON.parse(w.__unspoiltFilterText(JSON.stringify({ a: [{ liveChatTextMessageRenderer: { message: { runs: [{ text: "c4ptain v3y!" }] } } }] }), "https://www.youtube.com/youtubei/v1/live_chat/get_live_chat"));
+  check("YouTube live chat is checked", j.a[0].liveChatTextMessageRenderer.message.runs[0].text === "Spoiler hidden by Unspoilt");
+
   j = await (await page("https://www.tiktok.com/", { unlocked: false }, tt).fetch("https://www.tiktok.com/api/comment/list/")).json();
   check("without a plan nothing is filtered", j.comments[0].text === "Captain Vey does WHAT");
   w = page("https://www.tiktok.com/", {}, tt);

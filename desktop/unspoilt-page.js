@@ -209,8 +209,10 @@ var unspoiltStart = function () {
       const key = tileKey(el, marker);
       el.dataset.unspoiltItem = marker;
       el.dataset.unspoiltKey = key;
-      const v = broadVerdict(t, settings.watchlist);
-      if (v.spoiler && el.dataset.unspoiltRevealed !== key) cover(el, v, "Hidden by Bunker mode", false);
+      let v = broadVerdict(t, settings.watchlist);
+      // Outside Bunker mode, only cover videos whose title sounds like it gives something away.
+      if (v.spoiler && !settings.bunker && !self.unspoiltSpoilerTalk(t)) v = { spoiler: false };
+      if (v.spoiler && el.dataset.unspoiltRevealed !== key) cover(el, v, settings.bunker ? "Hidden by Bunker mode" : "This title may give something away", false);
       else uncover(el); // clean, or the user chose to show it
     }
   }
@@ -325,9 +327,12 @@ var unspoiltStart = function () {
     // Names, cast and hashtags are caught straight away. Comments that might spoil without
     // naming anything ("the hammer guy...") go to the AI check, but only under videos about
     // the person's films, where those comments actually turn up.
-    const kv = keywordVerdict(text, settings.watchlist);
-    if (kv.spoiler || settings.mode !== "ai" || (!settings.apiKey && !pageAboutFilm())) {
-      verdicts.set(text, kv);
+    // Without the AI, spoiler talk ("he dies at the end") is hidden there too.
+    const film = pageAboutFilm();
+    const useAi = settings.mode === "ai" && (settings.apiKey || film);
+    const kv = film && !useAi ? self.unspoiltFilmPageVerdict(text, settings.watchlist, film) : keywordVerdict(text, settings.watchlist);
+    if (kv.spoiler || !useAi) {
+      if (!film) verdicts.set(text, kv); // the same words may be harmless under another video
       return apply(el, kv);
     }
 
@@ -349,6 +354,15 @@ var unspoiltStart = function () {
 
   function scanComments() {
     aboutFresh = false;
+    const before = aboutValue;
+    if (pageAboutFilm() !== before) {
+      // The title arrived after the comments, or a new video opened: check them again.
+      document.querySelectorAll("[data-unspoilt-text]").forEach((el) => {
+        if (el.classList.contains("unspoilt-revealed")) return;
+        clearMarks(el);
+        delete el.dataset.unspoiltText;
+      });
+    }
     for (const el of outermost(rule.text)) {
       const text = textOf(el) || pictureText(el);
       const previous = el.dataset.unspoiltText;
@@ -390,10 +404,8 @@ var unspoiltStart = function () {
     const on = settings.enabled && settings.watchlist.length && isUnlocked();
     setOff(!on);
     if (!on) return;
-    if (settings.bunker) {
-      scanPlayer();
-      scanItems();
-    }
+    if (settings.bunker) scanPlayer();
+    scanItems();
     scanComments();
   }
 
@@ -414,7 +426,7 @@ var unspoiltStart = function () {
     nextFrame(() => {
       frameQueued = false;
       if (settings.enabled && settings.watchlist.length && self.unspoiltAccess(settings, Date.now()).unlocked) {
-        if (settings.bunker) scanItems(true);
+        scanItems(true);
         scanComments();
       }
     });
@@ -425,14 +437,15 @@ var unspoiltStart = function () {
   }
 
   // Worked out once per pass over the comments, not once per comment (it measures the page).
-  let aboutKey = null, aboutValue = false, aboutFresh = false;
+  let aboutKey = null, aboutValue = "", aboutFresh = false;
   function pageAboutFilm() {
     if (aboutFresh) return aboutValue;
     aboutFresh = true;
-    const ctx = pageContext() || "";
+    const about = onScreen(rule.player.about);
+    const ctx = ((pageContext() || "") + " " + (about ? itemText(about) : "")).trim();
     if (ctx !== aboutKey) {
       aboutKey = ctx;
-      aboutValue = !!ctx && broadVerdict(ctx, settings.watchlist).spoiler;
+      aboutValue = ctx ? broadVerdict(ctx, settings.watchlist).film || "" : "";
     }
     return aboutValue;
   }
@@ -469,6 +482,7 @@ var unspoiltStart = function () {
       waiting.delete(id);
       const v = response && response.results
         ? response.results[id] || { spoiler: false }
+        : pageAboutFilm() ? self.unspoiltFilmPageVerdict(text, settings.watchlist, pageAboutFilm())
         : keywordVerdict(text, settings.watchlist); // AI failed: fall back to keywords
       if (response && response.results) verdicts.set(text, v);
       if (el && el.isConnected && el.dataset.unspoiltText === text) apply(el, v);
@@ -637,9 +651,45 @@ self.unspoiltMergeWords = function (film, extra) {
   };
 };
 
+// Letters from other alphabets that look like ours, used to dodge filters.
+const UNSPOILT_LOOKALIKES = { а: "a", в: "b", е: "e", к: "k", м: "m", н: "h", о: "o", р: "p", с: "c", т: "t", у: "y", х: "x", і: "i", ѕ: "s", ј: "j", ԁ: "d", ո: "n", ꓓ: "d", ꓳ: "o", ꓢ: "s", ꓟ: "m",
+  α: "a", β: "b", ε: "e", ι: "i", κ: "k", ν: "v", ο: "o", ρ: "p", τ: "t", υ: "u", χ: "x", ı: "i", ł: "l", ø: "o", đ: "d", ß: "ss", æ: "ae", œ: "oe" };
+// Plain letters: no accents, fancy fonts or invisible characters. Lookalikes are swapped only in
+// words that also have ordinary letters, so real Russian and Greek words are left alone.
+const unspoiltPlain = (s) => (s || "").normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "").toLowerCase()
+  .replace(/[\p{L}\p{N}]+/gu, (w) => (/[^a-z0-9]/.test(w) && /[a-z]/.test(w) ? [...w].map((c) => UNSPOILT_LOOKALIKES[c] || c).join("") : w));
 // Lower-case, and turn punctuation into spaces, so "Avengers: Doomsday",
 // "avengers doomsday" and "Spider-Man"/"spider man" all match each other.
-const unspoiltNorm = (s) => " " + (s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
+const unspoiltNorm = (s) => " " + unspoiltPlain(s).replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
+
+// Other ways of reading the same comment, to see through disguises:
+// d00msday, D O O M S D A Y, d.o.o.m, dooooomsday, do*msday can't be guessed but doom$day can.
+const UNSPOILT_LEET = { 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "t", 8: "b", "@": "a", $: "s", "!": "i", "|": "l", "+": "t" };
+function unspoiltDisguises(text) {
+  const plain = unspoiltPlain(text), out = [];
+  const leet = plain.replace(/[\p{L}\p{N}@$!|+]+/gu, (w) => {
+    const core = w.replace(/[!|+]+$/, ""); // "wow!!" is just excitement
+    return /\p{L}/u.test(core) && /[0134578@$!|+]/.test(core) ? core.replace(/[0134578@$!|+]/g, (c) => UNSPOILT_LEET[c]) : w;
+  });
+  if (leet !== plain) out.push(unspoiltNorm(leet));
+  const base = unspoiltNorm(plain);
+  const joined = base.replace(/(?<= )\p{L}(?: \p{L}){2,}(?= )/gu, (run) => run.replace(/ /g, ""));
+  if (joined !== base) out.push(joined);
+  for (const v of [base, ...out.slice()]) {
+    if (/(\p{L})\1\1/u.test(v)) out.push(v.replace(/(\p{L})\1{2,}/gu, "$1"), v.replace(/(\p{L})\1{2,}/gu, "$1$1"));
+  }
+  return out;
+}
+
+// One slip in a long word: a missing, extra, wrong or swapped letter.
+function unspoiltOneSlip(a, b) {
+  if (a[0] !== b[0] || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  const x = a.slice(i), y = b.slice(i);
+  return x.slice(1) === y.slice(1) || x.slice(1) === y || x === y.slice(1) ||
+    (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2));
+}
 
 // Film lists can hold 500 words, so each word is prepared once, not on every check.
 const unspoiltTermCache = new Map();
@@ -656,19 +706,42 @@ function unspoiltPrepared(term) {
 
 function unspoiltFindTerm(text, terms) {
   const normText = unspoiltNorm(text);
-  let hashtags = null;
+  const disguises = unspoiltDisguises(text);
+  const plain = unspoiltPlain(text);
+  const hashtags = plain.indexOf("#") >= 0 ? (plain.match(/#[\p{L}\p{N}_]+/gu) || []).map((t) => t.slice(1).replace(/_/g, "")) : [];
+  const words = normText.trim().split(" ");
+  const longWords = words.filter((w) => w.length >= 7);
   for (const term of terms) {
     const p = unspoiltPrepared(term);
     if (!p.ok) continue;
-    if (normText.includes(p.n)) return term;
-    // Hashtags run words together: #AvengersDoomsday, #marvelstudios
-    if (p.squashed.length >= 4 && text && text.indexOf("#") >= 0) {
-      if (!hashtags) hashtags = (text.toLowerCase().match(/#[\p{L}\p{N}_]+/gu) || []).map((t) => t.slice(1));
+    if (normText.includes(p.n) || disguises.some((d) => d.includes(p.n))) return term;
+    if (p.squashed.length >= 4) {
+      if (p.squashed.length >= 5 && normText.includes(p.n.slice(0, -1) + "s ")) return term; // sandworms, but not dunes
+      // Hashtags run words together: #AvengersDoomsday, #marvelstudios
       if (hashtags.some((h) => h.includes(p.squashed))) return term;
+    }
+    if (p.squashed.length >= 8 && longWords.length) {
+      const oneWord = p.n.trim().indexOf(" ") < 0;
+      // Names run together without a hashtag, and small typos in long names.
+      if (longWords.some((w) => (oneWord ? unspoiltOneSlip(w, p.squashed) : w.includes(p.squashed)))) return term;
     }
   }
   return null;
 }
+
+// Comments that give something away without naming anyone. Too common to hide everywhere, so
+// this is only used under videos about one of the person's films, and on titles naming one.
+const UNSPOILT_TALK = new RegExp("(^|[^\\p{L}])(" + [
+  "spoil(er|ers|ed|s|ing|t)?", "die[sd]?", "dying", "dead", "deaths?", "kill(s|ed|ing|er)?", "murder(s|ed|er)?", "sacrific(e|es|ed|ing)", "surviv(e|es|ed|ing|or)",
+  "endings?", "the end", "ends? (with|up|when|on)", "ended", "twists?", "plot", "cameos?", "(post|end|mid|after)[ -]?credits?( scene)?", "credits? scene", "finale",
+  "reveal(s|ed|ing)?", "turns? out", "turned out", "betray(s|ed|al)?", "traitor", "villain", "bad guy", "secretly", "the whole time", "all along",
+  "(comes?|came|coming|is|are|was) back", "returns?", "returned", "resurrect(s|ed|ion)?", "alive", "pregnant", "gets? married", "real identity", "unmask(s|ed)?",
+  "(his|her|their) (father|mother|dad|mum|mom|son|daughter|brother|sister|child|kid|clone|death|sacrifice)", "clone", "impost[eo]r", "in disguise",
+  "(last|final|closing|opening) (scene|shot|fight|battle|act|\\d+ minutes)", "third act", "shows? up", "showed up", "appears?", "appeared", "leaks?", "leaked",
+  "i (cried|screamed|gasped)", "(can.?t|cannot) believe (he|she|they|it)", "(when|after|because|how) (he|she|they) \\p{L}+", "(he|she|they) (was|is|were|are) (actually|really|the)",
+  "didn.?t (expect|see that)", "that scene (when|where)", "the (scene|part|bit|moment) (when|where)", "r\\.?i\\.?p"
+].join("|") + ")(?=$|[^\\p{L}])", "iu");
+self.unspoiltSpoilerTalk = (text) => UNSPOILT_TALK.test(unspoiltPlain(text)) || /[\u{1FAA6}\u26B0\u2620]/u.test(text || "");
 
 // A film's words: the title, words the person typed, and Unspoilt's automatic list.
 self.unspoiltFilmTerms = function (film, broad) {
@@ -785,6 +858,13 @@ self.unspoiltKeywordVerdict = function (text, watchlist) {
     if (hit) return { spoiler: true, film: film.title, reason: "mentions “" + hit + "”" };
   }
   return { spoiler: false };
+};
+
+// A comment under a video about one of the films: names, plus spoiler talk without names.
+self.unspoiltFilmPageVerdict = function (text, watchlist, film) {
+  const v = self.unspoiltBroadVerdict(text, watchlist);
+  if (v.spoiler) return v;
+  return self.unspoiltSpoilerTalk(text) ? { spoiler: true, film, reason: "could give away the story" } : v;
 };
 
 // Bunker mode check: also includes the broad franchise words.
@@ -1006,7 +1086,8 @@ self.UNSPOILT_RULES = {
     // The app has already checked the plan or code.
     license: given.unlocked ? { code: "app", active: true, plan: "monthly", until: now + 30 * 864e5, checkedAt: now } : null
   };
-  self.unspoiltAppSettings = saved;
+  self.unspoiltNetSettings = Promise.resolve(saved);
+  self.unspoiltNetSettings.now = saved;
   self.unspoiltApi = {
     storage: {
       local: { async get(defaults) { return Object.assign({}, defaults, saved); }, async set() {} },
@@ -1020,31 +1101,56 @@ self.UNSPOILT_RULES = {
 // The strongest layer: YouTube and TikTok download comments and videos as data, then draw them.
 // This checks that data first and swaps spoilers out, so the page never receives them.
 // If a site changes its data format, nothing breaks: the on-page check (content.js) still runs.
+//
+// self.unspoiltNetSettings is a promise of the settings. In the apps they're ready at once;
+// in the extension they take a moment, so downloads wait for them.
 (() => {
-  const s = self.unspoiltAppSettings;
-  const on = s && s.enabled && s.watchlist.length && self.unspoiltAccess(Object.assign({}, self.UNSPOILT_DEFAULTS, s), Date.now()).unlocked;
-  const stats = self.__unspoiltNet = { on: !!on, responses: 0, comments: 0, videos: 0, hiddenComments: 0, hiddenVideos: 0, hiddenCaptions: 0, errors: 0 };
-  if (!on) return;
-
   const HIDDEN = "Spoiler hidden by Unspoilt";
-  const WANTED = /\/youtubei\/v1\/(next|browse|search|reel)|tiktok\.com\/(api|node|aweme)\/|^\/(api|node|aweme)\//;
+  const WANTED = /\/youtubei\/v1\/(next|browse|search|reel|player|live_chat)|tiktok\.com\/(api|node|aweme)\/|^\/(api|node|aweme)\//;
   const wanted = (url) => WANTED.test(String(url || ""));
-  const hit = (text) => !!text && (s.bunker ? self.unspoiltBroadVerdict : self.unspoiltKeywordVerdict)(text, s.watchlist).spoiler;
+  const stats = self.__unspoiltNet = { on: null, responses: 0, comments: 0, videos: 0, hiddenComments: 0, hiddenVideos: 0, hiddenCaptions: 0, hiddenSuggestions: 0, errors: 0 };
+  let s = null, on = false;
+  const use = (given) => {
+    s = given || { watchlist: [] };
+    on = !!(s.enabled && s.watchlist.length && self.unspoiltAccess(Object.assign({}, self.UNSPOILT_DEFAULTS, s), Date.now()).unlocked);
+    stats.on = on;
+  };
+  const ready = self.unspoiltNetSettings.then(use, () => use(null));
+  if (self.unspoiltNetSettings.now) use(self.unspoiltNetSettings.now);
 
+  const about = new Map();   // video id -> the film it's about ("" if none)
+  const remember = (id, text) => { if (id) { if (about.size > 5000) about.clear(); about.set(String(id), self.unspoiltBroadVerdict(text, s.watchlist).film || ""); } };
+  const S = (x) => (typeof x === "string" ? x : "");
+  const L = (x) => (Array.isArray(x) ? x : []);
+
+  // A comment: names anywhere; under a video about one of the films, spoiler talk too, or in
+  // Bunker mode everything.
+  function commentHit(text, film) {
+    if (film) return s.bunker || self.unspoiltFilmPageVerdict(text, s.watchlist, film).spoiler;
+    return !!text && (s.bunker ? self.unspoiltBroadVerdict : self.unspoiltKeywordVerdict)(text, s.watchlist).spoiler;
+  }
+
+  // Everything TikTok says about a video, including words stuck on top of the picture.
   function tiktokItemText(o) {
-    const parts = [o.desc];
-    (Array.isArray(o.contents) ? o.contents : []).forEach((c) => parts.push(c && c.desc));
-    (Array.isArray(o.challenges) ? o.challenges : []).forEach((c) => c && c.title && parts.push("#" + c.title));
-    (Array.isArray(o.textExtra) ? o.textExtra : []).forEach((c) => c && c.hashtagName && parts.push("#" + c.hashtagName));
-    return parts.filter((x) => typeof x === "string").join(" ");
+    const parts = [o.desc, o.title, o.AIGCDescription, o.imagePost && o.imagePost.title, o.music && o.music.title];
+    L(o.contents).forEach((c) => parts.push(c && c.desc));
+    L(o.challenges).forEach((c) => parts.push(c && c.title && "#" + c.title));
+    L(o.textExtra).forEach((c) => parts.push(c && c.hashtagName && "#" + c.hashtagName));
+    L(o.stickersOnItem).forEach((c) => L(c && c.stickerText).forEach((t) => parts.push(t)));
+    L(o.suggestedWords).forEach((c) => parts.push(c));
+    L(o.diversificationLabels).forEach((c) => parts.push(c));
+    L(o.anchors).forEach((c) => parts.push(c && c.description));
+    return parts.map(S).filter(Boolean).join(" . ");
   }
   const isTiktokItem = (o) => typeof o.desc === "string" && o.id && (o.video || o.author || o.imagePost);
 
-  // Checks one object. Returns true if its parent list should drop it (Bunker mode videos).
-  function check(o) {
+  // Checks one object. Returns true if its parent list should drop it.
+  function check(o, film) {
     if (typeof o.text === "string" && o.cid) { // TikTok comment or reply
       stats.comments++;
-      if (hit(o.text)) {
+      const f = film || about.get(String(o.aweme_id || ""));
+      const picture = L(o.image_list).length > 0; // can't read pictures, so not under these videos
+      if (commentHit(o.text, f) || (f && picture)) {
         o.text = HIDDEN;
         if (o.text_extra) o.text_extra = [];
         if (o.share_info) o.share_info = {};
@@ -1053,29 +1159,42 @@ self.UNSPOILT_RULES = {
       }
     } else if (isTiktokItem(o)) {
       stats.videos++;
-      if (hit(tiktokItemText(o))) {
-        if (s.bunker) { stats.hiddenVideos++; return true; }
-        o.desc = HIDDEN;
-        if (o.contents) o.contents = [];
-        if (o.textExtra) o.textExtra = [];
-        if (o.challenges) o.challenges = [];
-        stats.hiddenCaptions++;
+      const text = tiktokItemText(o);
+      remember(o.id, text);
+      if (about.get(String(o.id))) {
+        // Bunker mode drops every video about the films; otherwise only ones that sound like a spoiler.
+        if (s.bunker || self.unspoiltSpoilerTalk(text)) { stats.hiddenVideos++; hideCaption(o); return true; }
+        if (self.unspoiltKeywordVerdict(text, s.watchlist).spoiler) { hideCaption(o); stats.hiddenCaptions++; }
       }
     }
     const p = o.commentEntityPayload && o.commentEntityPayload.properties; // YouTube comment
     if (p && p.content && typeof p.content.content === "string") {
       stats.comments++;
-      if (hit(p.content.content)) { p.content = { content: HIDDEN }; stats.hiddenComments++; }
+      if (commentHit(p.content.content, film)) { p.content = { content: HIDDEN }; stats.hiddenComments++; }
     }
-    const r = o.commentRenderer; // YouTube comment, older format
-    if (r && r.contentText && Array.isArray(r.contentText.runs)) {
+    for (const k of ["commentRenderer", "liveChatTextMessageRenderer", "liveChatPaidMessageRenderer"]) { // older comments, live chat
+      const r = o[k], where = k === "commentRenderer" ? "contentText" : "message";
+      if (!r || !r[where] || !Array.isArray(r[where].runs)) continue;
       stats.comments++;
-      if (hit(r.contentText.runs.map((x) => x.text || "").join(""))) { r.contentText = { runs: [{ text: HIDDEN }] }; stats.hiddenComments++; }
+      if (commentHit(r[where].runs.map((x) => S(x.text)).join(""), film)) { r[where] = { runs: [{ text: HIDDEN }] }; stats.hiddenComments++; }
     }
     return false;
   }
+  function hideCaption(o) {
+    o.desc = HIDDEN;
+    for (const k of ["contents", "textExtra", "challenges", "stickersOnItem", "suggestedWords", "anchors"]) if (o[k]) o[k] = [];
+  }
 
-  function filter(root) {
+  // "People also searched for..." can give things away on its own.
+  const SUGGESTIONS = /^(sug_list|suggest_words|suggested_words|words|trending_words|word_records)$/;
+  const suggestionHit = (v) => {
+    const t = typeof v === "string" ? v : v && (S(v.content) || S(v.word) || S(v.keyword) || S(v.query));
+    if (!t) return false;
+    const b = self.unspoiltBroadVerdict(t, s.watchlist).spoiler;
+    return b && (s.bunker || self.unspoiltSpoilerTalk(t) || self.unspoiltKeywordVerdict(t, s.watchlist).spoiler);
+  };
+
+  function filter(root, film) {
     const stack = [root];
     while (stack.length) {
       const o = stack.pop();
@@ -1085,44 +1204,78 @@ self.UNSPOILT_RULES = {
           if (!v || typeof v !== "object") continue;
           // Search results wrap the video as {item: {...}}.
           const inner = !Array.isArray(v) && v.item && typeof v.item === "object" && isTiktokItem(v.item) ? v.item : v;
-          if (!Array.isArray(inner) && check(inner)) { o.splice(i, 1); continue; }
+          if (!Array.isArray(inner) && check(inner, film)) { o.splice(i, 1); continue; }
           stack.push(inner);
         }
       } else {
         for (const k in o) {
           const v = o[k];
           if (!v || typeof v !== "object") continue;
-          if (!Array.isArray(v)) check(v);
+          if (Array.isArray(v)) {
+            if (SUGGESTIONS.test(k)) for (let i = v.length - 1; i >= 0; i--) if (suggestionHit(v[i])) { v.splice(i, 1); stats.hiddenSuggestions++; }
+          } else check(v, film);
           stack.push(v);
         }
       }
     }
     return root;
   }
-  const hiddenSoFar = () => stats.hiddenComments + stats.hiddenVideos + stats.hiddenCaptions;
 
-  function filterText(text) {
-    if (!text || (text[0] !== "{" && text[0] !== "[")) return text;
+  // ---------- Which film the open video is about ----------
+  const videoId = () => { const m = /[?&]v=([\w-]+)|\/(?:shorts|live|video|photo)\/([\w-]+)/.exec(location.href); return m ? m[1] || m[2] : ""; };
+  function learn(data, url) {
+    const d = data && data.videoDetails; // YouTube says what each video is before its comments load
+    if (d && d.videoId) remember(d.videoId, [d.title, d.shortDescription, L(d.keywords).join(" . "), d.author].map(S).join(" . "));
+    const p = window.ytInitialPlayerResponse && window.ytInitialPlayerResponse.videoDetails;
+    if (p && p.videoId && !about.has(p.videoId)) learn({ videoDetails: p }, url);
+  }
+  function filmFor(url) {
+    const m = /[?&](?:aweme_id|item_id|itemId)=(\d+)/.exec(String(url || ""));
+    if (m) return about.get(m[1]) || "";
+    if (!/youtubei/.test(String(url || ""))) return "";
+    const id = videoId();
+    return (id && about.get(id)) || "";
+  }
+
+  const hiddenSoFar = () => stats.hiddenComments + stats.hiddenVideos + stats.hiddenCaptions + stats.hiddenSuggestions;
+  function filterData(data, url) {
+    learn(data, url);
+    const film = filmFor(url);
+    if (!Array.isArray(data)) check(data, film);
+    return filter(data, film);
+  }
+  function filterText(text, url) {
+    if (!on || !text || (text[0] !== "{" && text[0] !== "[")) return text;
     try {
       const before = hiddenSoFar();
-      const data = JSON.parse(text);
-      if (!Array.isArray(data)) check(data);
-      filter(data);
+      const data = filterData(realParse(text), url);
       stats.responses++;
       return hiddenSoFar() === before ? text : JSON.stringify(data);
     } catch (_) { stats.errors++; return text; }
   }
+
+  // TikTok puts the first videos inside the page itself and reads them with JSON.parse.
+  const realParse = JSON.parse;
+  if (/tiktok/.test(location.hostname)) JSON.parse = function parse(text) {
+    const data = realParse.apply(this, arguments);
+    if (on && typeof text === "string" && text.length > 500 && data && typeof data === "object" && /"(itemStruct|itemList|ItemModule|cid)"/.test(text)) {
+      try { filterData(data, ""); } catch (_) { stats.errors++; }
+    }
+    return data;
+  };
   self.__unspoiltFilterText = filterText; // for the tests
 
   const realFetch = window.fetch;
   if (realFetch) window.fetch = function (input) {
+    const url = input && input.url ? input.url : input;
     const p = realFetch.apply(this, arguments);
-    if (!wanted(input && input.url ? input.url : input)) return p;
+    if (!wanted(url)) return p;
     return p.then(async (r) => {
       try {
-        if (!r.ok || r.type === "opaque") return r;
+        if (!s) await ready;
+        if (!on || !r.ok || r.type === "opaque") return r;
         const text = await r.clone().text();
-        const out = filterText(text);
+        const out = filterText(text, url);
         if (out === text) return r;
         const n = new Response(out, { status: r.status, statusText: r.statusText, headers: r.headers });
         Object.defineProperty(n, "url", { value: r.url });
@@ -1142,17 +1295,20 @@ self.UNSPOILT_RULES = {
       Object.defineProperty(X, name, Object.assign({}, d, {
         get() {
           const raw = d.get.call(this);
-          if (this.readyState !== 4 || !raw || !wanted(urls.get(this))) return raw;
+          if (!on || this.readyState !== 4 || !raw || !wanted(urls.get(this))) return raw;
           if (cache.has(this)) return cache.get(this);
           let out = raw;
-          if (typeof raw === "string") out = filterText(raw);
-          else if (this.responseType === "json") { try { if (!Array.isArray(raw)) check(raw); out = filter(raw); stats.responses++; } catch (_) { stats.errors++; } }
+          if (typeof raw === "string") out = filterText(raw, urls.get(this));
+          else if (this.responseType === "json") { try { out = filterData(raw, urls.get(this)); stats.responses++; } catch (_) { stats.errors++; } }
           cache.set(this, out);
           return out;
         }
       }));
     }
   }
+
+  // Settings can change while the page is open (extension only).
+  self.unspoiltNetUpdate = use;
 })();
 
 ;

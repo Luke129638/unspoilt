@@ -22,9 +22,32 @@ if (document.documentElement) unspoiltStart();
 else new MutationObserver(function (m, o) { if (document.documentElement) { o.disconnect(); unspoiltStart(); } }).observe(document, { childList: true });
 })();
 `;
-for (const f of ["android/app/src/main/assets/unspoilt-page.js", "desktop/unspoilt-page.js"]) {
+// The same data filter for the browser extension. Everything stays private to one function, and the
+// settings arrive from page-settings.js.
+const ext = `// Built by tools/build_app_page.js. Don't edit: change extension/defaults.js or app-browser/ instead.
+(function(){
+if (window.top !== window && !/^\\/live_chat/.test(location.pathname)) return; // only the page, and YouTube's live chat
+var self = { fetch: function () { return window.fetch.apply(window, arguments); } };
+${read("extension/defaults.js")}
+;
+self.unspoiltNetSettings = new Promise(function (resolve) {
+  setTimeout(function () { resolve(null); }, 3000); // never hold a page up for long
+  document.addEventListener("unspoilt-settings", function (e) {
+    var now = Date.now(), g;
+    try { g = JSON.parse(e.detail); } catch (_) { return; }
+    g.license = g.unlocked ? { code: "ext", active: true, plan: "monthly", until: now + 30 * 864e5, checkedAt: now } : null;
+    if (self.unspoiltNetUpdate) self.unspoiltNetUpdate(g);
+    resolve(g);
+  });
+});
+${read("app-browser/net-filter.js")}
+;
+document.dispatchEvent(new CustomEvent("unspoilt-ready"));
+})();
+`;
+for (const f of ["extension/page-filter.js", "android/app/src/main/assets/unspoilt-page.js", "desktop/unspoilt-page.js"]) {
   if (process.argv[2] === "--check") {
-    if (fs.readFileSync(path.join(root, f), "utf8") !== out) { console.error("FAIL " + f + " is out of date: run node tools/build_app_page.js"); process.exit(1); }
-  } else fs.writeFileSync(path.join(root, f), out);
+    if (fs.readFileSync(path.join(root, f), "utf8") !== (f.startsWith("extension/") ? ext : out)) { console.error("FAIL " + f + " is out of date: run node tools/build_app_page.js"); process.exit(1); }
+  } else fs.writeFileSync(path.join(root, f), f.startsWith("extension/") ? ext : out);
 }
 console.log(process.argv[2] === "--check" ? "App page script is up to date" : "Built app page script (" + out.length + " characters)");

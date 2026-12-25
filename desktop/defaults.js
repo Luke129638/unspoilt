@@ -108,9 +108,45 @@ self.unspoiltMergeWords = function (film, extra) {
   };
 };
 
+// Letters from other alphabets that look like ours, used to dodge filters.
+const UNSPOILT_LOOKALIKES = { а: "a", в: "b", е: "e", к: "k", м: "m", н: "h", о: "o", р: "p", с: "c", т: "t", у: "y", х: "x", і: "i", ѕ: "s", ј: "j", ԁ: "d", ո: "n", ꓓ: "d", ꓳ: "o", ꓢ: "s", ꓟ: "m",
+  α: "a", β: "b", ε: "e", ι: "i", κ: "k", ν: "v", ο: "o", ρ: "p", τ: "t", υ: "u", χ: "x", ı: "i", ł: "l", ø: "o", đ: "d", ß: "ss", æ: "ae", œ: "oe" };
+// Plain letters: no accents, fancy fonts or invisible characters. Lookalikes are swapped only in
+// words that also have ordinary letters, so real Russian and Greek words are left alone.
+const unspoiltPlain = (s) => (s || "").normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "").toLowerCase()
+  .replace(/[\p{L}\p{N}]+/gu, (w) => (/[^a-z0-9]/.test(w) && /[a-z]/.test(w) ? [...w].map((c) => UNSPOILT_LOOKALIKES[c] || c).join("") : w));
 // Lower-case, and turn punctuation into spaces, so "Avengers: Doomsday",
 // "avengers doomsday" and "Spider-Man"/"spider man" all match each other.
-const unspoiltNorm = (s) => " " + (s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
+const unspoiltNorm = (s) => " " + unspoiltPlain(s).replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
+
+// Other ways of reading the same comment, to see through disguises:
+// d00msday, D O O M S D A Y, d.o.o.m, dooooomsday, do*msday can't be guessed but doom$day can.
+const UNSPOILT_LEET = { 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "t", 8: "b", "@": "a", $: "s", "!": "i", "|": "l", "+": "t" };
+function unspoiltDisguises(text) {
+  const plain = unspoiltPlain(text), out = [];
+  const leet = plain.replace(/[\p{L}\p{N}@$!|+]+/gu, (w) => {
+    const core = w.replace(/[!|+]+$/, ""); // "wow!!" is just excitement
+    return /\p{L}/u.test(core) && /[0134578@$!|+]/.test(core) ? core.replace(/[0134578@$!|+]/g, (c) => UNSPOILT_LEET[c]) : w;
+  });
+  if (leet !== plain) out.push(unspoiltNorm(leet));
+  const base = unspoiltNorm(plain);
+  const joined = base.replace(/(?<= )\p{L}(?: \p{L}){2,}(?= )/gu, (run) => run.replace(/ /g, ""));
+  if (joined !== base) out.push(joined);
+  for (const v of [base, ...out.slice()]) {
+    if (/(\p{L})\1\1/u.test(v)) out.push(v.replace(/(\p{L})\1{2,}/gu, "$1"), v.replace(/(\p{L})\1{2,}/gu, "$1$1"));
+  }
+  return out;
+}
+
+// One slip in a long word: a missing, extra, wrong or swapped letter.
+function unspoiltOneSlip(a, b) {
+  if (a[0] !== b[0] || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  const x = a.slice(i), y = b.slice(i);
+  return x.slice(1) === y.slice(1) || x.slice(1) === y || x === y.slice(1) ||
+    (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2));
+}
 
 // Film lists can hold 500 words, so each word is prepared once, not on every check.
 const unspoiltTermCache = new Map();
@@ -127,19 +163,42 @@ function unspoiltPrepared(term) {
 
 function unspoiltFindTerm(text, terms) {
   const normText = unspoiltNorm(text);
-  let hashtags = null;
+  const disguises = unspoiltDisguises(text);
+  const plain = unspoiltPlain(text);
+  const hashtags = plain.indexOf("#") >= 0 ? (plain.match(/#[\p{L}\p{N}_]+/gu) || []).map((t) => t.slice(1).replace(/_/g, "")) : [];
+  const words = normText.trim().split(" ");
+  const longWords = words.filter((w) => w.length >= 7);
   for (const term of terms) {
     const p = unspoiltPrepared(term);
     if (!p.ok) continue;
-    if (normText.includes(p.n)) return term;
-    // Hashtags run words together: #AvengersDoomsday, #marvelstudios
-    if (p.squashed.length >= 4 && text && text.indexOf("#") >= 0) {
-      if (!hashtags) hashtags = (text.toLowerCase().match(/#[\p{L}\p{N}_]+/gu) || []).map((t) => t.slice(1));
+    if (normText.includes(p.n) || disguises.some((d) => d.includes(p.n))) return term;
+    if (p.squashed.length >= 4) {
+      if (p.squashed.length >= 5 && normText.includes(p.n.slice(0, -1) + "s ")) return term; // sandworms, but not dunes
+      // Hashtags run words together: #AvengersDoomsday, #marvelstudios
       if (hashtags.some((h) => h.includes(p.squashed))) return term;
+    }
+    if (p.squashed.length >= 8 && longWords.length) {
+      const oneWord = p.n.trim().indexOf(" ") < 0;
+      // Names run together without a hashtag, and small typos in long names.
+      if (longWords.some((w) => (oneWord ? unspoiltOneSlip(w, p.squashed) : w.includes(p.squashed)))) return term;
     }
   }
   return null;
 }
+
+// Comments that give something away without naming anyone. Too common to hide everywhere, so
+// this is only used under videos about one of the person's films, and on titles naming one.
+const UNSPOILT_TALK = new RegExp("(^|[^\\p{L}])(" + [
+  "spoil(er|ers|ed|s|ing|t)?", "die[sd]?", "dying", "dead", "deaths?", "kill(s|ed|ing|er)?", "murder(s|ed|er)?", "sacrific(e|es|ed|ing)", "surviv(e|es|ed|ing|or)",
+  "endings?", "the end", "ends? (with|up|when|on)", "ended", "twists?", "plot", "cameos?", "(post|end|mid|after)[ -]?credits?( scene)?", "credits? scene", "finale",
+  "reveal(s|ed|ing)?", "turns? out", "turned out", "betray(s|ed|al)?", "traitor", "villain", "bad guy", "secretly", "the whole time", "all along",
+  "(comes?|came|coming|is|are|was) back", "returns?", "returned", "resurrect(s|ed|ion)?", "alive", "pregnant", "gets? married", "real identity", "unmask(s|ed)?",
+  "(his|her|their) (father|mother|dad|mum|mom|son|daughter|brother|sister|child|kid|clone|death|sacrifice)", "clone", "impost[eo]r", "in disguise",
+  "(last|final|closing|opening) (scene|shot|fight|battle|act|\\d+ minutes)", "third act", "shows? up", "showed up", "appears?", "appeared", "leaks?", "leaked",
+  "i (cried|screamed|gasped)", "(can.?t|cannot) believe (he|she|they|it)", "(when|after|because|how) (he|she|they) \\p{L}+", "(he|she|they) (was|is|were|are) (actually|really|the)",
+  "didn.?t (expect|see that)", "that scene (when|where)", "the (scene|part|bit|moment) (when|where)", "r\\.?i\\.?p"
+].join("|") + ")(?=$|[^\\p{L}])", "iu");
+self.unspoiltSpoilerTalk = (text) => UNSPOILT_TALK.test(unspoiltPlain(text)) || /[\u{1FAA6}\u26B0\u2620]/u.test(text || "");
 
 // A film's words: the title, words the person typed, and Unspoilt's automatic list.
 self.unspoiltFilmTerms = function (film, broad) {
@@ -256,6 +315,13 @@ self.unspoiltKeywordVerdict = function (text, watchlist) {
     if (hit) return { spoiler: true, film: film.title, reason: "mentions “" + hit + "”" };
   }
   return { spoiler: false };
+};
+
+// A comment under a video about one of the films: names, plus spoiler talk without names.
+self.unspoiltFilmPageVerdict = function (text, watchlist, film) {
+  const v = self.unspoiltBroadVerdict(text, watchlist);
+  if (v.spoiler) return v;
+  return self.unspoiltSpoilerTalk(text) ? { spoiler: true, film, reason: "could give away the story" } : v;
 };
 
 // Bunker mode check: also includes the broad franchise words.

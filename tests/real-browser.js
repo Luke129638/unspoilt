@@ -86,6 +86,7 @@ async function run(name, page, setBunker) {
   check(n("no page errors"), errors.length === 0, errors.length ? errors : undefined);
 }
 
+const license = { code: "ABCD-EFGH-JKLM", active: true, plan: "monthly", until: Date.now() + 30 * 864e5, checkedAt: Date.now() };
 const serve = (ctx) => ctx.route(/.*/, (r) => /^https:\/\/(www|m)\.youtube\.com\/watch/.test(r.request().url())
   ? r.fulfill({ contentType: "text/html", body: html }) : r.fulfill({ status: 404, body: "" }));
 
@@ -94,6 +95,7 @@ const serve = (ctx) => ctx.route(/.*/, (r) => /^https:\/\/(www|m)\.youtube\.com\
   const ctx = await chromium.launchPersistentContext("", { channel: "chromium", headless: true, args: ["--disable-extensions-except=" + ext, "--load-extension=" + ext] });
   await serve(ctx);
   const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent("serviceworker");
+  await sw.evaluate((l) => chrome.storage.local.set({ license: l }), license); // unlocked, as for someone with a plan
   const page = await ctx.newPage(); await page.goto("https://www.youtube.com/watch?v=1");
   await run("extension", page, (on) => sw.evaluate((b) => chrome.storage.local.set({ bunker: b }), on));
   await ctx.close();
@@ -102,6 +104,7 @@ const serve = (ctx) => ctx.route(/.*/, (r) => /^https:\/\/(www|m)\.youtube\.com\
   const phone = await browser.newContext({ ...devices["iPhone 13"] }); // iPhone size and touch, but not Safari's engine
   await serve(phone);
   const p = await phone.newPage(); await p.goto("https://m.youtube.com/watch?v=1");
+  await p.evaluate((l) => localStorage.setItem("unspoilt-settings", JSON.stringify({ license: l, deviceId: "device-tests" })), license);
   await p.evaluate(fs.readFileSync(path.join(root, "dist/phone-browser/unspoilt-runner.js"), "utf8"));
   await run("phone version", p, (on) => p.evaluate(async (b) => {
     if (document.querySelector(".unspoilt-panel").hidden) window.__unspoiltPanel.open();
