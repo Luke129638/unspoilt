@@ -182,6 +182,44 @@ const ytComment = (t) => `<ytd-comment-thread-renderer><ytd-comment-view-model><
   check("unrelated comment not hidden", !e6[5]);
   check("franchise word alone NOT hidden outside Bunker mode", !w.unspoiltKeywordVerdict("Marvel is so back", w.UNSPOILT_DEFAULTS.watchlist).spoiler);
 
+  // ---- A film video, then an unrelated one that starts playing before its title has changed ----
+  {
+    const env = makeChrome({ mode: "keywords", bunker: true, watchlist: [{ title: "Avengers: Doomsday", keywords: ["Thor"], franchise: ["Marvel"] }] }, fakeClaude());
+    const w = loadPage("https://www.youtube.com/watch?v=film", `<ytd-watch-flexy><div id="movie_player"><video></video></div></ytd-watch-flexy>
+      <ytd-watch-metadata><h1>Marvel breakdown</h1></ytd-watch-metadata>
+      <ytd-rich-item-renderer><a href="/watch?v=tile">Marvel clip</a><video></video></ytd-rich-item-renderer>`, env.pageChrome);
+    // jsdom can't play videos: copy what a browser's play() and pause() do.
+    const playing = new Set();
+    Object.defineProperty(w.HTMLMediaElement.prototype, "paused", { get() { return !playing.has(this); } });
+    w.HTMLMediaElement.prototype.pause = function () { playing.delete(this); };
+    w.HTMLMediaElement.prototype.play = function () { playing.add(this); this.dispatchEvent(new w.Event("play")); return Promise.resolve(); };
+    const [mainVideo, tileVideo] = w.document.querySelectorAll("video");
+    const mainPlayer = w.document.getElementById("movie_player");
+    const heading = w.document.querySelector("ytd-watch-metadata h1");
+    const isCovered = () => mainPlayer.classList.contains("unspoilt-covered");
+    await sleep(150);
+    mainVideo.play(); tileVideo.play();
+    check("next video: a film video is covered and kept paused", isCovered() && mainVideo.paused && tileVideo.paused);
+    heading.textContent = "Marvel breakdown, part two"; await sleep(400);
+    check("next video: still paused while the title is about a film", isCovered() && mainVideo.paused);
+    w.history.pushState({}, "", "/watch?v=pasta");
+    mainVideo.play();
+    check("next video: paused while the old title is still there", mainVideo.paused);
+    heading.textContent = "Pasta recipe"; await sleep(400);
+    check("next video: an unrelated one plays once it's uncovered", !isCovered() && !mainVideo.paused);
+    check("next video: a covered tile stays paused", tileVideo.paused);
+    mainVideo.pause(); w.__unspoilt.scan();
+    check("next video: not restarted after you pause it", mainVideo.paused);
+    // The old film video must never be started again under the next video's address.
+    heading.textContent = "Marvel theory"; await sleep(400);
+    mainVideo.play();
+    w.history.pushState({}, "", "/watch?v=bread"); heading.textContent = "Bread recipe"; await sleep(400);
+    check("next video: the film video before it isn't restarted", !isCovered() && mainVideo.paused);
+    heading.textContent = "Marvel recap"; await sleep(400);
+    mainVideo.play(); mainPlayer.querySelector("[data-unspoilt-cover] button").click(); w.__unspoilt.scan();
+    check("next video: 'Show anyway' still waits for you to press play", !isCovered() && mainVideo.paused);
+  }
+
   // ---- 7. Bunker mode: home page tiles ----
   env = makeChrome({ mode: "keywords", bunker: true }, fakeClaude());
   const tile = (title) => `<ytd-rich-item-renderer><a id="video-title-link" aria-label="${title}"><img><video></video></a><span id="video-title">${title}</span></ytd-rich-item-renderer>`;
