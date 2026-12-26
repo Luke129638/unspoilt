@@ -86,18 +86,36 @@
   // ---------- Covering whole videos (Bunker mode) ----------
 
   function pauseVideos(box) {
-    box.querySelectorAll("video").forEach((v) => {
-      try { v.pause(); } catch (_) { /* ignore */ }
-    });
+    box.querySelectorAll("video").forEach((v) => { if (!v.paused) noteStopped(v); pause(v); });
+  }
+  function pause(v) {
+    try { v.pause(); } catch (_) { /* ignore */ }
   }
 
   // Videos inside a cover are paused again if the site tries to autoplay them.
   document.addEventListener("play", (e) => {
     const v = e.target;
     if (v && v.closest && v.closest(".unspoilt-covered")) {
-      try { v.pause(); } catch (_) { /* ignore */ }
-    }
+      noteStopped(v);
+      pause(v);
+    } else if (stopped && stopped.video === v) stopped = null; // already playing again
   }, true);
+
+  // Going from a film video to another one, the new video often starts before its title arrives,
+  // so it's paused under the old title. If it turns out to be unrelated, let it play after all.
+  // Only for a start seen at this same address, so the film video itself is never restarted.
+  let stopped = null;
+  const videoAddress = () => location.pathname + "?" + new URLSearchParams(location.search).get("v");
+  function noteStopped(v) {
+    if (!v.closest(rule.items.join(","))) stopped = { video: v, address: videoAddress() }; // the open video, not a tile
+  }
+  function resumeUnrelated() {
+    if (!stopped || stopped.video.closest(".unspoilt-covered")) return;
+    const { video, address } = stopped;
+    stopped = null;
+    if (pageBlock || address !== videoAddress() || !video.isConnected || !video.paused) return;
+    Promise.resolve(video.play()).catch(() => { /* the browser wants a tap first */ });
+  }
 
   function uncover(box) {
     box.classList.remove("unspoilt-covered", "unspoilt-covered-player");
@@ -310,6 +328,7 @@
     if (!on) return;
     if (settings.bunker) {
       scanPlayer();
+      resumeUnrelated();
       scanItems();
     }
     scanComments();
