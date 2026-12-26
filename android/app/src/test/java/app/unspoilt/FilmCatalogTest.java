@@ -76,6 +76,15 @@ public class FilmCatalogTest {
     }
 
     @Test
+    public void picksTheNearestFilmWhenTwoFitEqually() throws Exception {
+        List<FilmCatalog.Entry> films = FilmCatalog.parseIndex(read("docs/films/index.txt"));
+        assertEquals("avengers-doomsday", FilmCatalog.resolve("avengers", films, 2026).id);
+        assertEquals("avengers-secret-wars", FilmCatalog.resolve("avengers", films, 2027).id);
+        assertEquals("avengers-secret-wars", FilmCatalog.resolve("avengers 2027", films, 2026).id);
+        assertEquals("avengers-doomsday", FilmCatalog.resolve("Avengers (2026)", films, 2027).id);
+    }
+
+    @Test
     public void ignoresNumbersAloneAndUnknownFilms() throws Exception {
         List<FilmCatalog.Entry> films = FilmCatalog.parseIndex(read("docs/films/index.txt"));
         assertNull(FilmCatalog.resolve("3", films));

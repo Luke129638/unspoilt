@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Calendar;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -125,12 +126,25 @@ public final class FilmCatalog {
 
     /** The best catalog film for what was typed, or null. */
     public static Entry resolve(String query, List<Entry> films) {
+        return resolve(query, films, Calendar.getInstance().get(Calendar.YEAR));
+    }
+
+    /**
+     * When two films fit equally well ("avengers" fits Doomsday and Secret Wars), a year
+     * typed with the title decides; otherwise the film whose year is nearest thisYear wins,
+     * the earlier one if still tied (it comes out first).
+     */
+    public static Entry resolve(String query, List<Entry> films, int thisYear) {
         List<String> q = titleKey(query);
         if (q.isEmpty()) return null;
         boolean allDigits = true;
         for (String t : q) if (!t.matches("\\d+")) allDigits = false;
         if (allDigits) return null;
         String qs = String.join(" ", q), qSquash = String.join("", q);
+        Set<Integer> typedYears = new HashSet<>();
+        for (String t : NON_WORD.matcher(Normalizer.normalize(query, Normalizer.Form.NFKC)).replaceAll(" ").trim().split(" ")) {
+            if (YEAR.matcher(t).matches()) typedYears.add(Integer.parseInt(t));
+        }
         Entry best = null;
         int bestScore = 0;
         for (Entry f : films) {
@@ -150,13 +164,18 @@ public final class FilmCatalog {
                         for (String t : a) if (t.startsWith(last)) { score = 200; break; }
                     }
                 }
-                if (score > bestScore || (score == bestScore && score > 0 && f.year > best.year)) {
+                if (score > 0 && typedYears.contains(f.year)) score += 50;
+                if (score > bestScore || (score == bestScore && score > 0 && away(f, thisYear) < away(best, thisYear))) {
                     best = f;
                     bestScore = score;
                 }
             }
         }
         return best;
+    }
+
+    private static int away(Entry f, int thisYear) {
+        return f.year > 0 ? Math.abs(f.year - thisYear) * 2 + (f.year > thisYear ? 1 : 0) : 1000000;
     }
 
     // ---------- Downloading (call off the main thread) ----------
