@@ -299,6 +299,35 @@ const ytComment = (t) => `<ytd-comment-thread-renderer><ytd-comment-view-model><
   await sleep(700);
   check("guard: shown once the AI clears it", waitingEl.hasAttribute("data-unspoilt-clear"));
 
+  // ---- 13. Settings that save themselves (unlock code re-checked, newer word lists) ----
+  const saved = (words, checked) => [{ title: "Avengers: Doomsday", keywords: ["Thor"], franchise: ["Marvel"], auto: { id: "x", keywords: words, franchise: [], checked } }];
+  env = makeChrome({ mode: "ai", apiKey: "sk", bunker: false, watchlist: saved(["Loki"], 1) }, fakeClaude());
+  w = loadPage("https://www.youtube.com/watch?v=s", `
+    <ytd-watch-flexy><div id="movie_player"><video></video></div></ytd-watch-flexy><ytd-watch-metadata><h1>Marvel breakdown</h1></ytd-watch-metadata>
+    <div id="comments">${ytComment("Thor was great")}${ytComment("lovely edit")}${ytComment("Zorblax was great")}</div>`, env.pageChrome);
+  await sleep(700);
+  const s13 = () => [...w.document.querySelectorAll("#content-text")].map((e) => (e.classList.contains("unspoilt-hidden") ? "hidden" : e.hasAttribute("data-unspoilt-clear") ? "shown" : "blank")).join();
+  check("self-saving settings: starts as expected", s13() === "hidden,shown,shown");
+  w.document.querySelector("[data-unspoilt-badge]").click();
+  const asked = apiCalls.length;
+  const save = async (patch) => { await env.pageChrome.storage.local.set(patch); await sleep(30); };
+  await save({ license: { ...env.store.license, checkedAt: Date.now() + 1 } });
+  check("unlock code re-checked: a comment you chose to show stays shown, none go blank", s13() === "shown,shown,shown");
+  await save({ watchlist: saved(["Loki", "Zorblax"], 2) });
+  check("newer word list: hides new matches, keeps your choice, none go blank", s13() === "shown,shown,hidden");
+  await sleep(500);
+  check("self-saving settings: comments aren't sent to the AI again", apiCalls.length === asked);
+  await save({ bunker: true });
+  const s13player = w.document.getElementById("movie_player");
+  check("changing a mode yourself starts the page again", s13() === "hidden,hidden,hidden" && s13player.classList.contains("unspoilt-covered"));
+  s13player.querySelector("[data-unspoilt-cover] button").click();
+  w.document.querySelector("[data-unspoilt-badge]").click();
+  await save({ license: { ...env.store.license, checkedAt: Date.now() + 2 } });
+  await save({ watchlist: saved(["Loki", "Zorblax", "Quibble"], 3) });
+  check("Bunker: a video you chose to watch isn't covered and paused again", !s13player.classList.contains("unspoilt-covered") && s13() === "shown,hidden,hidden");
+  await save({ license: { ...env.store.license, active: false } });
+  check("the plan ending still switches Unspoilt off", w.document.documentElement.classList.contains("unspoilt-off"));
+
   console.log(failures ? `\n${failures} FAILED` : "\nALL PASSED");
   process.exit(failures ? 1 : 0);
 })();

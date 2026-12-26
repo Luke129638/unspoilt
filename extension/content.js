@@ -385,32 +385,45 @@
     }
   }
 
-  function resetAll() {
+  // Starts the page again under new settings. keepShown: only the automatic word lists grew, so
+  // check everything against them, but leave alone what the person chose to show.
+  function resetAll(keepShown) {
     document.querySelectorAll("[data-unspoilt-badge]").forEach((b) => b.remove());
-    document.querySelectorAll("[data-unspoilt-text]").forEach((el) => {
+    document.querySelectorAll("[data-unspoilt-text]" + (keepShown ? ":not(.unspoilt-revealed)" : "")).forEach((el) => {
       el.classList.remove("unspoilt-pending", "unspoilt-hidden", "unspoilt-revealed");
       el.removeAttribute("data-unspoilt-clear");
       delete el.dataset.unspoiltText;
     });
     document.querySelectorAll("[data-unspoilt-item]").forEach((el) => {
       uncover(el);
+      if (keepShown) return void delete el.dataset.unspoiltItem;
       delete el.dataset.unspoiltItem;
       delete el.dataset.unspoiltRevealed;
     });
-    verdicts = new Map();
+    // Answers from the AI check still count, unless a new word now catches the comment.
+    verdicts = new Map(keepShown ? [...verdicts].map(([t, v]) => [t, v.spoiler ? v : keywordVerdict(t, settings.watchlist)]) : []);
     queue = [];
     waiting.clear();
     pageBlock = null;
-    pageBlockKey = "";
+    if (!keepShown) pageBlockKey = "";
     stats.checked = stats.hidden = stats.videos = stats.aiErrors = 0;
     scan();
   }
 
+  // Saved settings also change by themselves: opening the settings re-checks the unlock code and
+  // fetches newer word lists. That mustn't cover and pause a video the person chose to watch.
+  const choices = (s) => JSON.stringify([s.enabled, s.bunker, s.mode, s.apiKey, s.model, s.strictness, s.hideWhileChecking,
+    (s.watchlist || []).map((f) => [f.title, f.keywords, f.franchise])]);
+  const autoWords = (s) => JSON.stringify((s.watchlist || []).map((f) => f.auto && [f.auto.keywords, f.auto.franchise]));
+
   api.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || !Object.keys(changes).some((k) => SETTING_KEYS.includes(k))) return;
     api.storage.local.get(DEFAULTS).then((s) => {
+      const before = settings;
       settings = s;
-      resetAll();
+      if (choices(before) !== choices(s)) resetAll();
+      else if (autoWords(before) !== autoWords(s)) resetAll(true);
+      else scan(); // nothing to hide differently, but the plan may have started or ended
     });
   });
 
