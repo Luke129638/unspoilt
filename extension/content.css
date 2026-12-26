@@ -39,7 +39,13 @@
 }
 
 /* ---------- Bunker mode: whole videos ---------- */
-.unspoilt-covered {
+/* The cover is placed against its box. :where() gives way to any position the site sets itself:
+   changing a pinned player or a placed tile would make the page jump. */
+:where(.unspoilt-covered) {
+  position: relative;
+}
+
+.unspoilt-covered-static { /* the site insists on "static", which can't hold a cover */
   position: relative !important;
 }
 

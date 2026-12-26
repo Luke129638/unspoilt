@@ -100,7 +100,7 @@
   }, true);
 
   function uncover(box) {
-    box.classList.remove("unspoilt-covered", "unspoilt-covered-player");
+    box.classList.remove("unspoilt-covered", "unspoilt-covered-player", "unspoilt-covered-static");
     box.querySelectorAll(":scope > [data-unspoilt-cover]").forEach((c) => c.remove());
   }
 
@@ -135,6 +135,7 @@
     });
     c.append(msg, why, btn);
     box.append(c);
+    if (getComputedStyle(box).position === "static") box.classList.add("unspoilt-covered-static");
     pauseVideos(box);
   }
 
