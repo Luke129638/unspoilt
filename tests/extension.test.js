@@ -238,6 +238,15 @@ const ytComment = (t) => `<ytd-comment-thread-renderer><ytd-comment-view-model><
   const sug = await env.bgCtx.__unspoiltBg.suggestWords("Star Wars: Starfighter");
   check("AI word suggestions parsed", sug.keywords.includes("Grogu") && sug.franchise.includes("Star Wars"));
 
+  // ---- 10b. A cover holds on even if the site insists on "static" (layout itself: real-browser-covers.js) ----
+  env = makeChrome({ mode: "keywords", bunker: true }, fakeClaude());
+  w = loadPage("https://m.youtube.com/", `<ytm-media-item style="position:static">Avengers trailer</ytm-media-item><ytm-media-item style="position:absolute">Avengers theory</ytm-media-item>`, env.pageChrome);
+  await sleep(100);
+  const forced = () => [...w.document.querySelectorAll("ytm-media-item")].map((el) => el.classList.contains("unspoilt-covered-static")).join();
+  check("covers: only a static box has its position changed", forced() === "true,false");
+  w.document.querySelector(".unspoilt-badge").click();
+  check("covers: 'Show anyway' puts it back", forced() === "false,false");
+
   // ---- 11. Safari: only the "browser" object exists; m.youtube.com layout ----
   env = makeChrome({ mode: "keywords", bunker: true }, fakeClaude());
   w = loadPage("https://m.youtube.com/watch?v=q", `
