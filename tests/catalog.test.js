@@ -19,6 +19,13 @@ const resolve = (q) => { const f = ctx.unspoiltResolveFilm(q, films); return f ?
 const cases = JSON.parse(fs.readFileSync(path.join(__dirname, "catalog-cases.json"), "utf8"));
 for (const [q, want] of cases) check(`"${q}" finds ${want}`, resolve(q) === want);
 
+// Two films fit "avengers" equally: a typed year decides, otherwise the one nearest this year.
+const resolveIn = (q, year) => { const f = ctx.unspoiltResolveFilm(q, films, year); return f ? f.id : null; };
+check('"avengers" in 2026 finds Doomsday', resolveIn("avengers", 2026) === "avengers-doomsday");
+check('"avengers" in 2027 finds Secret Wars', resolveIn("avengers", 2027) === "avengers-secret-wars");
+check('"avengers 2027" finds Secret Wars', resolveIn("avengers 2027", 2026) === "avengers-secret-wars");
+check('"Avengers (2026)" finds Doomsday', resolveIn("Avengers (2026)", 2027) === "avengers-doomsday");
+
 check("catalog has films", films.length >= 5);
 for (const entry of films) {
   const f = JSON.parse(fs.readFileSync(path.join(ROOT, "docs", "films", entry.id + ".json"), "utf8"));

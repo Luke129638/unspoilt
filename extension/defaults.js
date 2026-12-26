@@ -173,10 +173,16 @@ self.unspoiltTitleKey = function (s) {
 };
 
 // Best catalog entry for what the person typed, or null.
-self.unspoiltResolveFilm = function (query, films) {
+// When two films fit equally well ("avengers" fits Doomsday and Secret Wars),
+// a year typed with the title decides; otherwise the film whose year is
+// nearest this year wins, the earlier one if still tied (it comes out first).
+self.unspoiltResolveFilm = function (query, films, thisYear) {
   const q = self.unspoiltTitleKey(query);
   if (!q.length || q.every((t) => /^\d+$/.test(t))) return null;
   const qs = q.join(" "), qSquash = q.join("");
+  const typedYears = ((query || "").normalize("NFKC").match(/\p{N}+/gu) || []).filter((t) => /^(19|20)\d\d$/.test(t)).map(Number);
+  const now = thisYear || new Date().getFullYear();
+  const away = (f) => (f.year ? Math.abs(f.year - now) * 2 + (f.year > now ? 1 : 0) : 1e6);
   let best = null, bestScore = 0;
   for (const f of films || []) {
     for (const alias of [f.title, ...(f.aliases || [])]) {
@@ -190,7 +196,8 @@ self.unspoiltResolveFilm = function (query, films) {
         const last = q[q.length - 1];
         if (last.length >= 3 && q.slice(0, -1).every((t) => a.includes(t)) && a.some((t) => t.startsWith(last))) score = 200;
       }
-      if (score > bestScore || (score === bestScore && score && (f.year || 0) > (best.year || 0))) { best = f; bestScore = score; }
+      if (score && typedYears.includes(f.year)) score += 50;
+      if (score > bestScore || (score === bestScore && score && away(f) < away(best))) { best = f; bestScore = score; }
     }
   }
   return best;
