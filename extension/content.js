@@ -75,12 +75,51 @@
 
   // If selectors match nested elements, keep only the outermost ones.
   function outermost(selectors) {
+    const changed = selectors === rule.text && takeChangedComments();
+    if (changed) return changed;
     const found = new Set();
     for (const sel of selectors) document.querySelectorAll(sel).forEach((el) => found.add(el));
     return [...found].filter((el) => {
       for (let p = el.parentElement; p; p = p.parentElement) if (found.has(p)) return false;
       return true;
     });
+  }
+
+  // Going through every comment takes longer the more a page has loaded, and pages change on
+  // nearly every frame. So usually only the comments that changed are looked at. All of them are
+  // looked at every 2 seconds as a safety net, and whenever the rules they're judged by change.
+  const commentSelector = rule.text.join(",");
+  const changedComments = new Set();
+  let allCheckedAt = -Infinity, allCheckedUnder = [];
+  function noteChangedComments(records) {
+    if (root.classList.contains("unspoilt-off")) { allCheckedAt = -Infinity; return; } // look at them all once it's back on
+    for (const r of records) {
+      const el = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+      if (!el) continue;
+      const inside = el.closest(commentSelector);
+      if (inside) { changedComments.add(inside); continue; }
+      for (const n of r.addedNodes) {
+        if (n.nodeType !== 1) continue;
+        if (n.matches(commentSelector)) changedComments.add(n);
+        else n.querySelectorAll(commentSelector).forEach((c) => changedComments.add(c));
+      }
+    }
+  }
+  // -> the comments that changed since last time, or null if it's time to look at all of them.
+  function takeChangedComments() {
+    const now = performance.now(), under = [verdicts, pageBlockKey];
+    const all = now - allCheckedAt >= 1900 || under.some((x, i) => x !== allCheckedUnder[i]);
+    const changed = new Set();
+    if (!all) for (let c of changedComments) {
+      if (!c.isConnected) continue;
+      for (let p = c; p; p = p.parentElement && p.parentElement.closest(commentSelector)) c = p; // outermost
+      changed.add(c);
+    }
+    changedComments.clear();
+    if (!all) return [...changed];
+    allCheckedAt = now;
+    allCheckedUnder = under;
+    return null;
   }
 
   // ---------- Covering whole videos (Bunker mode) ----------
@@ -423,7 +462,7 @@
   api.storage.local.get(DEFAULTS).then((s) => {
     settings = s;
     scan();
-    new MutationObserver(onMutations).observe(document.documentElement, {
+    new MutationObserver((records) => { noteChangedComments(records); onMutations(records); }).observe(document.documentElement, {
       childList: true,
       subtree: true,
       characterData: true

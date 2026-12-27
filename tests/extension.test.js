@@ -238,6 +238,32 @@ const ytComment = (t) => `<ytd-comment-thread-renderer><ytd-comment-view-model><
   const sug = await env.bgCtx.__unspoiltBg.suggestWords("Star Wars: Starfighter");
   check("AI word suggestions parsed", sug.keywords.includes("Grogu") && sug.franchise.includes("Star Wars"));
 
+  // ---- Long comment sections: only the comments that changed are looked at again ----
+  env = makeChrome({ mode: "keywords", watchlist: [{ title: "Avengers", keywords: ["Loki"], franchise: [] }] }, fakeClaude());
+  w = loadPage("https://www.youtube.com/watch?v=long", `<span id="clock"></span><div id="comments">${ytComment("lovely edit").repeat(50)}</div>`, env.pageChrome);
+  await sleep(400);
+  const longDoc = w.document, longList = longDoc.getElementById("comments");
+  const longState = (i) => { const e = [...longDoc.querySelectorAll("#content-text")].at(i); return e.classList.contains("unspoilt-hidden") ? "hidden" : e.hasAttribute("data-unspoilt-clear") ? "shown" : "blank"; };
+  const realQuery = longDoc.querySelectorAll;
+  let fullLooks = 0;
+  longDoc.querySelectorAll = function (sel) { if (sel === "ytd-comment-view-model #content-text") fullLooks++; return realQuery.call(this, sel); };
+  for (let i = 0; i < 20; i++) { longDoc.getElementById("clock").textContent = i; await sleep(20); }
+  check("long pages: a change elsewhere doesn't re-read every comment", fullLooks <= 1);
+  delete longDoc.querySelectorAll;
+  longList.insertAdjacentHTML("beforeend", ytComment("late loki") + ytComment("late and harmless"));
+  await sleep(60);
+  check("long pages: new comments are still checked at once", longState(-2) === "hidden" && longState(-1) === "shown");
+  realQuery.call(longDoc, "#content-text")[3].firstChild.data = "loki again";
+  await sleep(60);
+  check("long pages: a comment whose words change is still checked at once", longState(3) === "hidden" && longState(4) === "shown");
+  await env.pageChrome.storage.local.set({ enabled: false });
+  await sleep(30);
+  longList.insertAdjacentHTML("beforeend", ytComment("loki while off"));
+  await sleep(60);
+  await env.pageChrome.storage.local.set({ enabled: true });
+  await sleep(60);
+  check("long pages: comments added while Unspoilt was off are checked once it's on", longState(-1) === "hidden");
+
   // ---- 11. Safari: only the "browser" object exists; m.youtube.com layout ----
   env = makeChrome({ mode: "keywords", bunker: true }, fakeClaude());
   w = loadPage("https://m.youtube.com/watch?v=q", `
