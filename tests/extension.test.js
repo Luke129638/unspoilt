@@ -290,6 +290,36 @@ const ytComment = (t) => `<ytd-comment-thread-renderer><ytd-comment-view-model><
   await sleep(150);
   check("a new install without a code hides nothing", !w.document.querySelector("#content-text").className.includes("unspoilt-hidden"));
 
+  // ---- Long video feeds in Bunker mode: only the tiles that changed are looked at again ----
+  const feedTile = (t) => `<ytd-rich-item-renderer><a href="/watch?v=${t.length}">${t}</a></ytd-rich-item-renderer>`;
+  env = makeChrome({ mode: "keywords", bunker: true }, fakeClaude());
+  w = loadPage("https://www.youtube.com/", `<span id="clock"></span><div id="feed">${feedTile("Pasta recipe").repeat(50)}</div>`, env.pageChrome);
+  await sleep(400);
+  const feedDoc = w.document, feed = feedDoc.getElementById("feed"), queryAll = feedDoc.querySelectorAll;
+  const feedCovered = (i) => [...queryAll.call(feedDoc, "ytd-rich-item-renderer")].at(i).classList.contains("unspoilt-covered");
+  let feedLooks = 0;
+  feedDoc.querySelectorAll = function (sel) { if (sel === "ytd-rich-item-renderer") feedLooks++; return queryAll.call(this, sel); };
+  for (let i = 0; i < 5; i++) { feedDoc.getElementById("clock").textContent = i; await sleep(290); }
+  check("long feeds: a change elsewhere doesn't re-read every video", feedLooks <= 1);
+  delete feedDoc.querySelectorAll;
+  feed.insertAdjacentHTML("beforeend", "<div>" + feedTile("Avengers trailer") + feedTile("Bird video") + "</div>");
+  await sleep(400);
+  check("long feeds: new videos are still checked", feedCovered(-2) && !feedCovered(-1));
+  feed.children[3].firstChild.firstChild.data = "Avengers theory";
+  feed.children[4].firstChild.setAttribute("aria-label", "Avengers cast interview");
+  await sleep(400);
+  check("long feeds: a video whose words or label change is still checked", feedCovered(3) && feedCovered(4) && !feedCovered(5));
+  feed.children[3].firstChild.firstChild.data = "Bread recipe";
+  await sleep(400);
+  check("long feeds: the cover comes off when it shows something else", !feedCovered(3));
+  await env.pageChrome.storage.local.set({ bunker: false });
+  await sleep(30);
+  feed.insertAdjacentHTML("beforeend", feedTile("Avengers ending"));
+  await sleep(300);
+  await env.pageChrome.storage.local.set({ bunker: true });
+  await sleep(60);
+  check("long feeds: videos added while Bunker was off are covered once it's on", feedCovered(-1) && feedCovered(4));
+
   // AI mode: comments waiting for the AI stay hidden
   env = makeChrome({ apiKey: "sk", mode: "ai" }, fakeClaude());
   w = loadPage("https://www.youtube.com/watch?v=h", `<div>${ytComment("loved the ending")}</div>`, env.pageChrome);

@@ -76,6 +76,8 @@
   // If selectors match nested elements, keep only the outermost ones.
   function outermost(selectors) {
     const found = new Set();
+    const tiles = selectors === rule.items && takeChangedTiles();
+    if (tiles) return tiles;
     for (const sel of selectors) document.querySelectorAll(sel).forEach((el) => found.add(el));
     return [...found].filter((el) => {
       for (let p = el.parentElement; p; p = p.parentElement) if (found.has(p)) return false;
@@ -84,6 +86,50 @@
   }
 
   // ---------- Covering whole videos (Bunker mode) ----------
+
+  // Reading every video tile takes longer the further you scroll, and pages change on nearly
+  // every frame. So usually only tiles that changed in the last second are looked at. The regular
+  // check looks at all of them every 2 seconds, and whenever the settings change.
+  const TILES = rule.items.join(",");
+  const changedTiles = new Map(); // tile -> when it last changed
+  let allTilesAt = -Infinity, allTilesDue = false, allTilesUnder = null;
+  new MutationObserver((records) => {
+    if (!settings.bunker || root.classList.contains("unspoilt-off")) { // look at them all once it's on
+      allTilesAt = -Infinity;
+      changedTiles.clear();
+      return;
+    }
+    const now = performance.now();
+    let last = null;
+    for (const r of records) {
+      const el = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+      if (!el) continue;
+      const tile = el === last ? null : el.closest(TILES);
+      if (tile) { changedTiles.set(tile, now); continue; }
+      last = el;
+      for (const n of r.addedNodes) {
+        if (n.nodeType !== 1) continue;
+        if (n.matches(TILES)) changedTiles.set(n, now);
+        else n.querySelectorAll(TILES).forEach((t) => changedTiles.set(t, now));
+      }
+    }
+  }).observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-label", "title"] });
+  // -> the outermost tiles that changed lately, or null if it's time to look at all of them.
+  function takeChangedTiles() {
+    const all = allTilesDue || verdicts !== allTilesUnder; // "verdicts" is replaced when settings change
+    const now = performance.now(), tiles = new Set();
+    for (const [tile, at] of changedTiles) {
+      if (now - at > 1000 || !tile.isConnected) changedTiles.delete(tile);
+      let outer = tile;
+      for (let p = tile; p; p = p.parentElement && p.parentElement.closest(TILES)) outer = p;
+      if (tile.isConnected) tiles.add(outer);
+    }
+    if (!all) return [...tiles];
+    allTilesAt = now;
+    allTilesDue = false;
+    allTilesUnder = verdicts;
+    return null;
+  }
 
   function pauseVideos(box) {
     box.querySelectorAll("video").forEach((v) => {
@@ -304,6 +350,7 @@
   }
 
   function scan() {
+    allTilesDue = performance.now() - allTilesAt >= 1900;
     lastScanAt = Date.now();
     const on = settings.enabled && settings.watchlist.length && isUnlocked();
     setOff(!on);
