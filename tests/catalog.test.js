@@ -15,6 +15,47 @@ const index = JSON.parse(fs.readFileSync(path.join(ROOT, "docs", "films", "index
 const films = index.films;
 const resolve = (q) => { const f = ctx.unspoiltResolveFilm(q, films); return f ? f.id : null; };
 
+// Checking a comment must stay quick with full film lists, or fast scrolling stutters.
+{
+  const list = films.map((entry) => {
+    const f = JSON.parse(fs.readFileSync(path.join(ROOT, "docs", "films", entry.id + ".json"), "utf8"));
+    return { title: f.title, keywords: [], franchise: [], auto: { id: f.id, keywords: f.keywords, franchise: f.franchise } };
+  });
+  ctx.unspoiltBroadVerdict("warm up", list);
+  const ordinary = vm.runInContext(`(list) => {
+    const proto = "".constructor.prototype, real = proto.includes;
+    let n = 0;
+    proto.includes = function (...a) { n++; return real.apply(this, a); };
+    try { self.unspoiltBroadVerdict("lovely garden, what paint did you use on the shed? #gardening", list); } finally { proto.includes = real; }
+    return n;
+  }`, ctx)(list);
+  check("an ordinary comment isn't compared with every word on the lists", ordinary < 60);
+
+  // Same answers, same reasons, as trying every word one by one.
+  const slow = (text, broad) => {
+    for (const film of list) {
+      const hit = ctx.unspoiltFindTerm(text, ctx.unspoiltFilmTerms(film, broad));
+      if (hit) return film.title + "|mentions “" + hit + "”";
+    }
+    return "";
+  };
+  const quick = (v) => (v.spoiler ? v.film + "|" + v.reason : "");
+  let different = 0, hits = 0, total = 0;
+  for (const film of list) for (const term of ctx.unspoiltFilmTerms(film, true).filter((_, i) => i % 3 === 0)) {
+    const run = term.replace(/[^\p{L}\p{N}]+/gu, "");
+    for (const text of [term, "so " + term.toUpperCase() + "!!", "x" + term, term + "x", term.split(" ")[0], term.replace(/ /g, "-"),
+      run, "#" + run, "wow #my" + run + "fan #ok", "# " + term, "#" + run.slice(0, -1), "#x_" + term.replace(/ /g, "_"), "a\n" + term + "\u{1F600}b"]) {
+      for (const broad of [false, true]) {
+        const want = slow(text, broad);
+        total++;
+        if (want) hits++;
+        if (quick(broad ? ctx.unspoiltBroadVerdict(text, list) : ctx.unspoiltKeywordVerdict(text, list)) !== want) different++;
+      }
+    }
+  }
+  check("the quick check gives the same answers as trying every word (" + total + " texts, " + hits + " hits)", different === 0 && hits > 1000 && hits < total);
+}
+
 // Shared cases: android/app/src/test/.../FilmCatalogTest.java checks the same list.
 const cases = JSON.parse(fs.readFileSync(path.join(__dirname, "catalog-cases.json"), "utf8"));
 for (const [q, want] of cases) check(`"${q}" finds ${want}`, resolve(q) === want);
