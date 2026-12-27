@@ -115,7 +115,7 @@
       if (!t) return;
       add.disabled = true;
       add.textContent = "Finding words…";
-      self.unspoiltNewFilm(t, []).then((film) => api.storage.local.set({ watchlist: [...s.watchlist, film] })).then(render);
+      self.unspoiltNewFilm(t, []).then((film) => api.storage.local.set({ watchlist: self.unspoiltAddToWatchlist(s.watchlist, film).watchlist })).then(render);
     });
     panel.append(title, add);
     panel.append(el("div", "unspoilt-hint", "Settings are saved on this site in this browser. Run Unspoilt again after opening a new tab."));

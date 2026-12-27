@@ -34,5 +34,22 @@ check("Bunker-only words don't block in normal mode", ctx.unspoiltKeywordVerdict
 check("Bunker-only words do block in Bunker mode", ctx.unspoiltBroadVerdict("the spice must flow", [film]).spoiler === true);
 check("word count includes the catalog", ctx.unspoiltWordCount(film).normal === 2);
 
+// Adding a film that's already on the list updates it instead of adding a copy.
+{
+  const list = [{ title: "Avengers: Doomsday", keywords: ["Thor"], franchise: ["Marvel"] }];
+  const again = ctx.unspoiltAddToWatchlist(list, { title: "avengers doomsday", keywords: ["Loki"], franchise: [], auto: { id: "avengers-doomsday", keywords: ["Stark"], franchise: [] } });
+  check("same title isn't added twice", again.already && again.watchlist.length === 1);
+  check("the existing title is kept", again.title === "Avengers: Doomsday" && again.watchlist[0].title === "Avengers: Doomsday");
+  check("typed words are added to the existing film", again.watchlist[0].keywords.includes("Thor") && again.watchlist[0].keywords.includes("Loki"));
+  check("catalog list is attached if it was missing", again.watchlist[0].auto && again.watchlist[0].auto.id === "avengers-doomsday");
+  check("original list isn't changed", list[0].keywords.length === 1 && !list[0].auto);
+  const byId = ctx.unspoiltAddToWatchlist([{ title: "Dune 3", keywords: [], franchise: [], auto: { id: "dune-part-three", keywords: [], franchise: [] } }],
+    { title: "Dune: Part Three", keywords: [], franchise: [], auto: { id: "dune-part-three", keywords: [], franchise: [] } });
+  check("same catalog film isn't added twice", byId.already && byId.watchlist.length === 1);
+  const other = ctx.unspoiltAddToWatchlist(list, { title: "Avengers: Secret Wars", keywords: [], franchise: [] });
+  check("a different film is still added", !other.already && other.watchlist.length === 2);
+  check("adding to an empty list works", ctx.unspoiltAddToWatchlist(undefined, { title: "Dune", keywords: [], franchise: [] }).watchlist.length === 1);
+}
+
 process.exitCode = failures ? 1 : 0;
 console.log(failures ? failures + " FAILED" : "All catalog checks passed");
