@@ -235,6 +235,21 @@ self.unspoiltNewFilm = async function (typedTitle, typedWords) {
   return film;
 };
 
+// Adding a film that is already on the list (same catalog film, or the same title
+// written differently, like "avengers doomsday") updates that entry instead of
+// adding a second copy. Returns { watchlist, already, title }.
+self.unspoiltAddToWatchlist = function (watchlist, film) {
+  const list = watchlist || [];
+  const key = self.unspoiltTitleKey(film.title).join(" ");
+  const id = film.auto && film.auto.id;
+  const i = list.findIndex((f) => (id && f.auto && f.auto.id === id) || (key && self.unspoiltTitleKey(f.title).join(" ") === key));
+  if (i < 0) return { watchlist: [...list, film], already: false, title: film.title };
+  const old = list[i];
+  const merged = self.unspoiltMergeWords(old, film);
+  if (!old.auto && film.auto) merged.auto = film.auto;
+  return { watchlist: list.map((f, j) => (j === i ? merged : f)), already: true, title: old.title };
+};
+
 // Fetch newer catalog lists for films added earlier (at most once a day each).
 self.unspoiltRefreshCatalog = async function (watchlist) {
   let changed = false;

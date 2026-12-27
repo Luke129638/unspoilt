@@ -353,6 +353,23 @@ public class MainActivity extends Activity {
         if (isFinishing()) return;
         List<SpoilerMatcher.Film> copy = new ArrayList<>(prefs.films());
         String title = found != null && !found.title.isEmpty() ? found.title : typed;
+        String key = String.join(" ", FilmCatalog.titleKey(title));
+        for (int i = 0; i < copy.size(); i++) {
+            SpoilerMatcher.Film f = copy.get(i);
+            boolean sameId = found != null && !f.catalogId.isEmpty() && f.catalogId.equals(found.id);
+            if (sameId || (!key.isEmpty() && key.equals(String.join(" ", FilmCatalog.titleKey(f.title))))) {
+                if (found != null && f.catalogId.isEmpty()) {
+                    copy.set(i, f.withCatalog(found, System.currentTimeMillis()));
+                    prefs.setFilms(copy);
+                    render();
+                }
+                dialog().setTitle("Already on your list")
+                        .setMessage("\u201C" + f.title + "\u201D is already being blocked, so it wasn't added twice.")
+                        .setPositiveButton("OK", null)
+                        .show();
+                return;
+            }
+        }
         SpoilerMatcher.Film added = SpoilerMatcher.withPresets(title, new ArrayList<>());
         if (found != null) added = added.withCatalog(found, System.currentTimeMillis());
         copy.add(added);

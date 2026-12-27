@@ -143,6 +143,15 @@ async function addFilm(title, typedWords) {
   status.textContent = "";
   status.hidden = true;
 
+  const same = self.unspoiltAddToWatchlist(settings.watchlist, film);
+  if (same.already) {
+    status.hidden = false;
+    status.textContent = same.title + " is already on your list" + (typedWords && typedWords.length ? ", so your words were added to it." : ".");
+    await save({ watchlist: same.watchlist });
+    renderWatchlist();
+    return;
+  }
+
   if (film.auto) {
     status.hidden = false;
     status.textContent = "Found " + film.title + ": " + self.unspoiltWordCount(film).normal + " words added.";
@@ -164,7 +173,7 @@ async function addFilm(title, typedWords) {
     status.textContent = title + " isn't in Unspoilt's list yet, so only its title is blocked for now. Click Edit to add names yourself.";
   }
 
-  await save({ watchlist: [...settings.watchlist, film] });
+  await save({ watchlist: self.unspoiltAddToWatchlist(settings.watchlist, film).watchlist });
   renderWatchlist();
 }
 
