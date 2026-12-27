@@ -251,21 +251,54 @@ self.unspoiltRefreshCatalog = async function (watchlist) {
 
 // Normal keyword check: film title plus its specific words.
 self.unspoiltKeywordVerdict = function (text, watchlist) {
-  for (const film of watchlist || []) {
-    const hit = unspoiltFindTerm(text, self.unspoiltFilmTerms(film, false));
-    if (hit) return { spoiler: true, film: film.title, reason: "mentions “" + hit + "”" };
-  }
-  return { spoiler: false };
+  return unspoiltVerdict(text, watchlist, false);
 };
 
 // Bunker mode check: also includes the broad franchise words.
 self.unspoiltBroadVerdict = function (text, watchlist) {
+  return unspoiltVerdict(text, watchlist, true);
+};
+
+// Film lists hold about 500 words each. Trying all of them on every comment and tile made fast
+// scrolling stutter, so each list gets an index: only the words that could be in this text are
+// tried (by unspoiltFindTerm, which decides). Kept per film, as films are replaced, never edited.
+const unspoiltIndexes = [new WeakMap(), new WeakMap()]; // normal, Bunker mode
+function unspoiltIndexOf(film, broad) {
+  const saved = unspoiltIndexes[broad ? 1 : 0];
+  let index = saved.get(film);
+  if (!index) {
+    index = { terms: self.unspoiltFilmTerms(film, broad), byWord: new Map(), byStart: new Map() };
+    const add = (map, key, i) => { if (map.has(key)) map.get(key).push(i); else map.set(key, [i]); };
+    index.terms.forEach((term, i) => {
+      const p = unspoiltPrepared(term);
+      if (!p.ok) return;
+      add(index.byWord, p.n.trim().split(" ")[0], i);
+      add(index.byWord, p.squashed, i); // also when written as one word
+      if (p.squashed.length >= 4) add(index.byStart, p.squashed.slice(0, 4), i); // anywhere inside a hashtag
+    });
+    saved.set(film, index);
+  }
+  return index;
+}
+
+function unspoiltVerdict(text, watchlist, broad) {
+  const words = new Set(unspoiltNorm(text).trim().split(" "));
+  const tagged = !!text && text.includes("#");
   for (const film of watchlist || []) {
-    const hit = unspoiltFindTerm(text, self.unspoiltFilmTerms(film, true));
+    const { terms, byWord, byStart } = unspoiltIndexOf(film, broad);
+    const maybe = new Set();
+    for (const word of words) {
+      for (const i of byWord.get(word) || []) maybe.add(i);
+      for (let at = 0; tagged && at + 4 <= word.length; at++) {
+        for (const i of byStart.get(word.slice(at, at + 4)) || []) maybe.add(i);
+      }
+    }
+    // In the list's own order, so the reason shown stays the same.
+    const hit = maybe.size && unspoiltFindTerm(text, [...maybe].sort((a, b) => a - b).map((i) => terms[i]));
     if (hit) return { spoiler: true, film: film.title, reason: "mentions “" + hit + "”" };
   }
   return { spoiler: false };
-};
+}
 
 
 // ---------- Free trial, beta and paid plans ----------
