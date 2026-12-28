@@ -39,6 +39,18 @@ const yt = (t) => `<ytd-comment-thread-renderer><ytd-comment-view-model><yt-attr
   w.document.getElementById("comments").insertAdjacentHTML("beforeend", yt("Grogu is so cute"));
   await sleep(500);
   check("new film's comments hidden straight away", [...w.document.querySelectorAll("#content-text")][2].classList.contains("unspoilt-hidden"));
+  // the Go/Enter key on a phone keyboard adds the film too, and only once
+  const box = w.document.querySelector(".unspoilt-panel input[placeholder^=\"Add a film\"]");
+  check("film box shows a Go key", box.getAttribute("enterkeyhint") === "go");
+  box.value = "Dune: Part Three";
+  const enter = () => box.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  let pageSawEnter = false; w.document.addEventListener("keydown", () => { pageSawEnter = true; });
+  enter(); enter(); await sleep(150);
+  const afterEnter = JSON.parse(w.localStorage.getItem("unspoilt-settings")).watchlist;
+  check("Enter in the film box adds the film once", afterEnter.length === 3 && afterEnter.filter((f) => /dune/i.test(f.title)).length === 1);
+  check("Enter in the film box doesn't reach the page's shortcuts", !pageSawEnter);
+  const codeBox = l.document.querySelector(".unspoilt-panel input[placeholder^=\"Unlock code\"]");
+  check("unlock code box shows a Go key", codeBox && codeBox.getAttribute("enterkeyhint") === "go");
   // settings persist on next visit
   dom = new JSDOM(`<head></head><body>${yt("din djarin forever")}</body>`, { url: "https://m.youtube.com/", runScripts: "outside-only" });
   const w2 = dom.window; w2.localStorage.setItem("unspoilt-settings", w.localStorage.getItem("unspoilt-settings"));

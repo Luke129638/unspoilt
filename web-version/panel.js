@@ -9,6 +9,14 @@
     return e;
   };
   const split = (s) => s.split(",").map((w) => w.trim()).filter(Boolean);
+  // Pressing Enter (or Go on a phone keyboard) in a box presses its button.
+  // A disabled button ignores click(), so a second Enter can't add twice.
+  const onEnter = (input, button) => input.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.isComposing) return;
+    e.preventDefault();
+    e.stopPropagation(); // keep the page's own shortcuts out of it
+    button.click();
+  });
 
   const fab = el("button", "unspoilt-fab", "U");
   fab.type = "button";
@@ -58,6 +66,8 @@
           msg.textContent = e.message || "Couldn't check the code. Are you online?";
         }
       });
+      code.setAttribute("enterkeyhint", "go");
+      onEnter(code, go);
       plan.append(buy, code, go, msg);
     }
     panel.append(plan);
@@ -117,6 +127,9 @@
       add.textContent = "Finding words…";
       self.unspoiltNewFilm(t, []).then((film) => api.storage.local.set({ watchlist: [...s.watchlist, film] })).then(render);
     });
+    // Phone keyboards have a Go/Enter key: let it add the film too.
+    title.setAttribute("enterkeyhint", "go");
+    onEnter(title, add);
     panel.append(title, add);
     panel.append(el("div", "unspoilt-hint", "Settings are saved on this site in this browser. Run Unspoilt again after opening a new tab."));
   }
