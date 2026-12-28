@@ -22,3 +22,10 @@
 .unspoilt-buy{display:block;text-align:center;text-decoration:none;box-sizing:border-box}
 .unspoilt-plan input{margin-top:10px}
 .unspoilt-rec{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:999px;background:#5a6bff;color:#f4f6fb;font-size:11px;font-weight:600;vertical-align:middle}
+
+/* Keep the whole panel on the screen: 100dvh is the part you can see, without Safari's bars. */
+.unspoilt-panel{box-sizing:border-box;width:min(364px,calc(100vw - 20px));max-height:min(calc(70vh + 36px),calc(100vh - 152px));max-height:min(calc(70vh + 36px),calc(100dvh - 152px))}
+/* A phone on its side: too short to sit above the U button, so sit beside it. */
+@media (max-height:440px){.unspoilt-panel{right:72px;bottom:10px;width:min(364px,calc(100vw - 82px));max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px)}}
+/* The open panel already says Unspoilt is off, so the note mustn't sit on top of it. */
+body:has(>.unspoilt-panel:not([hidden]))>.unspoilt-paused{display:none}
