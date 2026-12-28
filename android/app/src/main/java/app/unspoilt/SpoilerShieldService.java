@@ -99,6 +99,7 @@ public class SpoilerShieldService extends AccessibilityService {
     private static final int SHEET_REVEALED = 5;  // user tapped "Show anyway"
     private static final long CHECKING_MAX_MS = 1500;
     private static final long INSTANT_GRACE_MS = 1200; // how long a tap-cover waits for the sheet
+    private static final long SHEET_RECHECK_MS = 120; // sheet gone from one scan: check again after this
     private long instantUntil = 0;
     private int lastLoaded = -1;
     private static final int LOADED_ITEMS = 6;
@@ -784,8 +785,13 @@ public class SpoilerShieldService extends AccessibilityService {
         long now = System.currentTimeMillis();
         if (sheet == null && now < instantUntil) return; // tapped Comments; the sheet is on its way
         if (sheet == null) {
-            // Allow one missed scan (the sheet can blink out of the tree while it animates).
-            if (sheetState != SHEET_NONE && ++sheetMissing >= 2) closeSheet(true);
+            // Allow one missed scan (the sheet can blink out of the tree while it animates), then look
+            // again ourselves: with the video paused the app may send nothing more, and the cover
+            // would stay up, blocking taps, after the comments have closed.
+            if (sheetState != SHEET_NONE) {
+                if (++sheetMissing >= 2) closeSheet(true);
+                else handler.postDelayed(this::scheduleScan, SHEET_RECHECK_MS);
+            }
             return;
         }
         sheetMissing = 0;
