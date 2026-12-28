@@ -290,27 +290,27 @@ const ytComment = (t) => `<ytd-comment-thread-renderer><ytd-comment-view-model><
   w = loadPage("https://www.youtube.com/watch?v=e1", `<ytd-watch-flexy><div id="movie_player"><video></video></div></ytd-watch-flexy>
     <ytd-watch-metadata><h1>Avengers trailer</h1></ytd-watch-metadata>
     <ytd-rich-item-renderer><a href="/watch?v=e2">Avengers clip</a></ytd-rich-item-renderer><div>${ytComment("Thor dies")}</div>`, env.pageChrome);
-  const isCovered = (sel) => !!w.document.querySelector(sel + " > [data-unspoilt-cover]");
-  const oldComment = w.document.querySelector("#content-text");
+  const endCovered = (sel) => !!w.document.querySelector(sel + " > [data-unspoilt-cover]");
+  const endComment = w.document.querySelector("#content-text");
   await sleep(300);
-  check("plan ending: covered while the plan runs", isCovered("#movie_player") && isCovered("ytd-rich-item-renderer") && oldComment.classList.contains("unspoilt-hidden"));
+  check("plan ending: covered while the plan runs", endCovered("#movie_player") && endCovered("ytd-rich-item-renderer") && endComment.classList.contains("unspoilt-hidden"));
   await sleep(700); w.__unspoilt.scan();
   check("plan ending: what's on screen isn't suddenly shown", w.document.documentElement.classList.contains("unspoilt-off") &&
-    isCovered("#movie_player") && isCovered("ytd-rich-item-renderer") && oldComment.classList.contains("unspoilt-hidden"));
+    endCovered("#movie_player") && endCovered("ytd-rich-item-renderer") && endComment.classList.contains("unspoilt-hidden"));
   w.history.pushState({}, "", "/watch?v=e3");
-  const pausedBefore = w.__paused;
+  const endPaused = w.__paused;
   w.document.querySelector("video").dispatchEvent(new w.Event("play"));
-  check("plan ending: the next video isn't covered or paused", !isCovered("#movie_player") && w.__paused === pausedBefore);
+  check("plan ending: the next video isn't covered or paused", !endCovered("#movie_player") && w.__paused === endPaused);
   w.document.querySelector("h1").textContent = "Gardening tips";
   w.document.querySelector("ytd-rich-item-renderer a").textContent = "Cat video";
-  oldComment.textContent = "lovely roses";
+  endComment.textContent = "lovely roses";
   await sleep(400);
-  check("plan ending: a different tile isn't covered", !isCovered("ytd-rich-item-renderer"));
-  check("plan ending: a different comment isn't blurred", !oldComment.classList.contains("unspoilt-hidden") && !w.document.querySelector("[data-unspoilt-badge]"));
+  check("plan ending: a different tile isn't covered", !endCovered("ytd-rich-item-renderer"));
+  check("plan ending: a different comment isn't blurred", !endComment.classList.contains("unspoilt-hidden") && !w.document.querySelector("[data-unspoilt-badge]"));
   await env.pageChrome.storage.local.set({ license: { ...env.store.license, until: Date.now() + 864e5 } });
   w.document.querySelector("h1").textContent = "Avengers theory";
   await sleep(400);
-  check("plan ending: covering starts again once it's renewed", isCovered("#movie_player") && !isCovered("ytd-rich-item-renderer"));
+  check("plan ending: covering starts again once it's renewed", endCovered("#movie_player") && !endCovered("ytd-rich-item-renderer"));
 
   // No code yet: Unspoilt stays off
   env = makeChrome({ locked: true, mode: "keywords" }, fakeClaude());
