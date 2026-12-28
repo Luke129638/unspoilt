@@ -93,6 +93,7 @@
 
   // Videos inside a cover are paused again if the site tries to autoplay them.
   document.addEventListener("play", (e) => {
+    if (root.classList.contains("unspoilt-off")) dropOldCovers();
     const v = e.target;
     if (v && v.closest && v.closest(".unspoilt-covered")) {
       try { v.pause(); } catch (_) { /* ignore */ }
@@ -104,7 +105,28 @@
     box.querySelectorAll(":scope > [data-unspoilt-cover]").forEach((c) => c.remove());
   }
 
+  // The plan can end while a page is open. What's covered then stays covered, so nothing is given
+  // away, but sites reuse the same places: a cover mustn't stay on whatever is put there next.
+  const videoAt = () => location.pathname + "?" + new URLSearchParams(location.search).get("v");
+  function dropOldCovers() {
+    document.querySelectorAll(".unspoilt-covered").forEach((box) => {
+      const same = box.classList.contains("unspoilt-covered-player")
+        ? box.dataset.unspoiltAt === videoAt()
+        : broadVerdict(itemText(box), settings.watchlist).spoiler;
+      if (same) return;
+      uncover(box);
+      delete box.dataset.unspoiltItem; // checked afresh once Unspoilt is back on
+    });
+    document.querySelectorAll(".unspoilt-hidden").forEach((el) => {
+      const text = textOf(el);
+      if (!text || text === el.dataset.unspoiltText || keywordVerdict(text, settings.watchlist).spoiler) return;
+      clearMarks(el);
+      delete el.dataset.unspoiltText;
+    });
+  }
+
   function cover(box, verdict, message, isPlayer) {
+    box.dataset.unspoiltAt = videoAt();
     if (box.querySelector(":scope > [data-unspoilt-cover]")) return;
     box.classList.add("unspoilt-covered");
     if (isPlayer) box.classList.add("unspoilt-covered-player");
@@ -307,7 +329,7 @@
     lastScanAt = Date.now();
     const on = settings.enabled && settings.watchlist.length && isUnlocked();
     setOff(!on);
-    if (!on) return;
+    if (!on) return dropOldCovers();
     if (settings.bunker) {
       scanPlayer();
       scanItems();
