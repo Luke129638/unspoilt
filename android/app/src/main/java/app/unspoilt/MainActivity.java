@@ -38,7 +38,8 @@ public class MainActivity extends Activity {
     private static final int GREEN = Color.rgb(74, 222, 128);
 
     private Prefs prefs;
-    private LinearLayout root;
+    private LinearLayout page; // the whole screen: root, then the box for adding a film
+    private LinearLayout root; // the part render() builds again
     private int insetTop = 0;
     private int insetBottom = 0;
 
@@ -54,9 +55,13 @@ public class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.setBackground(screenBackground());
         scroll.setFillViewport(true);
+        page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(root);
+        page.addView(root);
+        buildAddFilm();
+        scroll.addView(page);
         setContentView(scroll);
 
         // Keep the content clear of the status bar and the gesture bar.
@@ -75,7 +80,7 @@ public class MainActivity extends Activity {
     }
 
     private void applyPadding() {
-        root.setPadding(dp(22), insetTop + dp(28), dp(22), insetBottom + dp(48));
+        page.setPadding(dp(22), insetTop + dp(28), dp(22), insetBottom + dp(48));
     }
 
     @Override
@@ -216,11 +221,18 @@ public class MainActivity extends Activity {
             row.addView(actions);
             root.addView(row);
         }
+    }
 
+    /**
+     * The box for adding a film. Built once and never by render(), which also runs by itself (coming
+     * back to the app, a plan or word list check finishing) and would wipe a half-typed title.
+     */
+    private void buildAddFilm() {
         final EditText newTitle = field("Add a film, e.g. Avengers: Secret Wars");
         LinearLayout.LayoutParams fieldLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56));
         fieldLp.topMargin = dp(18);
-        root.addView(newTitle, fieldLp);
+        newTitle.setId(android.R.id.edit); // with an id, Android keeps the text when the phone is turned
+        page.addView(newTitle, fieldLp);
         final TextView addStatus = Style.text(this, "", 14, Style.STONE, Style.regular(this));
         addStatus.setPadding(dp(4), dp(10), dp(4), 0);
         addStatus.setVisibility(View.GONE);
@@ -240,16 +252,21 @@ public class MainActivity extends Activity {
                     // Offline or the site is down: fall back to the built-in words.
                 }
                 final FilmCatalog.Words w = found;
-                runOnUiThread(() -> addFilm(t, w));
+                runOnUiThread(() -> {
+                    addBtn.setEnabled(true);
+                    addStatus.setVisibility(View.GONE);
+                    if (t.equals(newTitle.getText().toString().trim())) newTitle.setText("");
+                    addFilm(t, w);
+                });
             }).start();
         });
-        root.addView(addBtn, pillLp(12));
-        root.addView(addStatus);
+        page.addView(addBtn, pillLp(12));
+        page.addView(addStatus);
 
         TextView privacy = Style.text(this, "Unspoilt reads text only inside TikTok and YouTube. On videos about your films, the comments and caption are sent to Unspoilt\u2019s server for an AI spoiler check, without your name or account. It also goes online for film word lists and to check your unlock code.", 14, Style.MUTED, Style.regular(this));
         privacy.setGravity(Gravity.CENTER);
         privacy.setPadding(dp(8), dp(40), dp(8), 0);
-        root.addView(privacy);
+        page.addView(privacy);
     }
 
     // ---------- Actions ----------
