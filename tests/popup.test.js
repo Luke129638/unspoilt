@@ -8,7 +8,11 @@ w.chrome={storage:{local:{get:async d=>({...d,...store}),set:async p=>Object.ass
  tabs:{query:async()=>[{id:1}],sendMessage:async()=>({site:"youtube",hidden:3,checked:40,videos:5,bunker:true,checking:0})}};
 w.eval(fs.readFileSync(E+"defaults.js","utf8"));w.eval(fs.readFileSync(E+"popup.js","utf8"));
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const check=(n,ok)=>{console.log((ok?"PASS ":"FAIL ")+n);if(!ok)process.exit(1);};
+const opening=()=>w.document.body.classList.contains("opening");
+check("popup: hidden until the saved settings are in place",opening());
 (async()=>{await wait(100);const d=w.document;
+ check("popup: shown once it's filled in",!opening()&&d.querySelectorAll("#watchlist li").length>0);
  console.log("list:",d.querySelector("#watchlist").textContent.replace(/\s+/g," ").trim());
  console.log("stats:",d.querySelector("#stats").textContent);
  d.querySelector("#bunker").click();await wait(20);
