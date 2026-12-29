@@ -49,6 +49,18 @@ public class AccessTest {
     }
 
     @Test
+    public void betaTestersAreToldTheBetaEnded() {
+        long afterBeta = 1801440000000L; // 1 February 2027
+        Access.State beta = new Access.State();
+        beta.trialStart = 1795305600000L;
+        beta.betaUser = true;
+        assertEquals("Paused \u00B7 the free beta has ended", Access.text(Access.access(beta, afterBeta)));
+        Access.State trial = new Access.State();
+        trial.trialStart = 1795305600000L;
+        assertEquals("Paused \u00B7 your free week is over", Access.text(Access.access(trial, afterBeta)));
+    }
+
+    @Test
     public void readsTheServersReply() {
         String body = "{\"active\":true,\"plan\":\"monthly\",\"until\":1800000000,\"cancelling\":false,\"reason\":null}";
         assertEquals("monthly", Access.field(body, "plan"));

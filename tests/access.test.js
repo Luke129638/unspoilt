@@ -23,6 +23,11 @@ p = ctx.unspoiltStartTrial({ trialStart: now - 1, deviceId: "x" }, true, now);
 check("an existing trial is never restarted", Object.keys(p).length === 0);
 p = ctx.unspoiltStartTrial({}, true, Date.UTC(2027, 1, 2));
 check("no beta for updates after 31 January", !p.betaUser);
+const betaState = { trialStart: Date.UTC(2026, 10, 1), betaUser: true };
+check("after the beta, beta testers are told the beta ended",
+  ctx.unspoiltAccessText(ctx.unspoiltAccess(betaState, Date.UTC(2027, 1, 2))) === "Paused · the free beta has ended");
+check("people whose free week ran out still see the free-week message",
+  ctx.unspoiltAccessText(ctx.unspoiltAccess({ trialStart: Date.UTC(2026, 10, 1) }, Date.UTC(2027, 1, 2))) === "Paused · your free week is over");
 check("status text for the trial", ctx.unspoiltAccessText({ kind: "trial", daysLeft: 1 }) === "Free trial · 1 day left");
 (async () => {
   const calls = [];

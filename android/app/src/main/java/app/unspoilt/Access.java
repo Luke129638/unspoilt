@@ -84,7 +84,8 @@ public final class Access {
         long start = s.trialStart;
         long end = start + TRIAL_DAYS * DAY;
         if (now < end) return new Result(true, "trial", null, end, days(end - now));
-        return new Result(false, "paused", null, end, 0);
+        // Beta testers never had a "free week", so their paused message names the beta instead.
+        return new Result(false, "paused", s.betaUser ? "beta" : null, end, 0);
     }
 
     public static String text(Result a) {
@@ -103,6 +104,7 @@ public final class Access {
             case "trial":
                 return "Free trial \u00B7 " + a.daysLeft + (a.daysLeft == 1 ? " day" : " days") + " left";
             default:
+                if ("beta".equals(a.plan)) return "Paused \u00B7 the free beta has ended";
                 return "Paused \u00B7 your free week is over";
         }
     }

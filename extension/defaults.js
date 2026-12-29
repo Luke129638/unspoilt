@@ -292,7 +292,8 @@ self.unspoiltAccess = function (s, now) {
   const start = s.trialStart;
   const end = start + self.UNSPOILT_TRIAL_DAYS * UNSPOILT_DAY;
   if (now < end) return { unlocked: true, kind: "trial", until: end, daysLeft: Math.ceil((end - now) / UNSPOILT_DAY) };
-  return { unlocked: false, kind: "paused", until: end, daysLeft: 0, expiredPlan: lic && lic.plan };
+  // Beta testers never had a "free week", so their paused message names the beta instead.
+  return { unlocked: false, kind: "paused", plan: s.betaUser ? "beta" : null, until: end, daysLeft: 0, expiredPlan: lic && lic.plan };
 };
 
 // A short line for the popup, panel and app.
@@ -304,6 +305,7 @@ self.unspoiltAccessText = function (a) {
   if (a.kind === "paid") return a.plan === "monthly" ? "Unspoilt monthly · renews " + date(a.until) : "Unspoilt one-month pass · until " + date(a.until);
   if (a.kind === "beta") return "Beta tester · free until 31 January";
   if (a.kind === "trial") return "Free trial · " + a.daysLeft + (a.daysLeft === 1 ? " day" : " days") + " left";
+  if (a.plan === "beta") return "Paused · the free beta has ended";
   return "Paused · your free week is over";
 };
 
