@@ -223,7 +223,7 @@ async function init() {
   renderMode();
   renderBunker();
   renderError(stored.lastError);
-  renderStats();
+  const firstStats = renderStats();
   setInterval(renderStats, 1500);
 
   $("enabled").addEventListener("change", (e) => save({ enabled: e.target.checked }));
@@ -249,6 +249,13 @@ async function init() {
   api.storage.onChanged.addListener((changes) => {
     if ("lastError" in changes) renderError(changes.lastError.newValue);
   });
+
+  // The stats line can change height, so give the page a moment to answer before showing the popup.
+  await Promise.race([firstStats, new Promise((r) => setTimeout(r, 100))]);
 }
 
-init();
+// Show the popup once it's filled in (or if that failed).
+init().finally(() => {
+  void document.body.offsetHeight; // settle the switches first, or they'd still slide
+  document.body.classList.remove("opening");
+});

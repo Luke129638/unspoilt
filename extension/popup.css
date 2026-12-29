@@ -29,6 +29,10 @@ body {
     var(--ink);
 }
 
+/* Nothing is drawn until the saved settings are in place, and switches don't slide into position. */
+body.opening > * { opacity: 0; }
+body.opening .switch span, body.opening .switch span::before { transition: none; }
+
 header { display: flex; align-items: center; gap: 10px; }
 header img { border-radius: 9px; }
 h1 { font-size: 19px; font-weight: 800; letter-spacing: -0.02em; margin: 0; flex: 1; }
