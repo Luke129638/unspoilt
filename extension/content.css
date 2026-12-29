@@ -91,3 +91,26 @@
     radial-gradient(90% 70% at 50% 115%, rgba(70, 85, 240, 0.6), rgba(70, 85, 240, 0.12) 55%, transparent 75%),
     #0a0c12;
 }
+
+/* Small video tiles: keep the words and "Show anyway" inside the cover, clear of the videos around
+   it. In a short tile the reason gets one line; in a very small one it's left out.
+   (Sizes are inside the cover's padding: 26px less than the tile.) */
+.unspoilt-cover {
+  container: unspoilt-cover / size;
+}
+
+@container unspoilt-cover (max-height: 99px) {
+  .unspoilt-cover-why {
+    flex: none;
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
+@container unspoilt-cover (max-height: 66px) or (max-width: 99px) {
+  .unspoilt-cover-why {
+    display: none;
+  }
+}
