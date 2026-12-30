@@ -23,8 +23,10 @@
   const root = document.documentElement;
   const guard = document.createElement("style");
   guard.setAttribute("data-unspoilt-guard", "");
+  // Sites sometimes nest elements that both look like the comment's words. Only the outer one is
+  // checked and marked, so what's inside it follows it, or it would stay invisible for good.
   guard.textContent = rule.text.map((sel) =>
-    `html:not(.unspoilt-off) ${sel}:not([data-unspoilt-clear]) { visibility: hidden !important; }\n` +
+    `html:not(.unspoilt-off) ${sel}:not([data-unspoilt-clear]):not(:where([data-unspoilt-clear] *, .unspoilt-hidden *)) { visibility: hidden !important; }\n` +
     `html:not(.unspoilt-off) ${sel}.unspoilt-hidden { visibility: visible !important; filter: blur(8px) !important; user-select: none !important; }`
   ).join("\n");
   (document.head || root).appendChild(guard);
