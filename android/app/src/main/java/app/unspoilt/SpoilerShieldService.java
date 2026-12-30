@@ -232,7 +232,7 @@ public class SpoilerShieldService extends AccessibilityService {
         }
 
         if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
-            if (bunker && armed != null && unlocked) {
+            if (bunker && armed != null && unlocked && !isCommentsScroll(event)) {
                 // The next video is about the film: cover now, before it slides into view,
                 // and keep covering while its caption loads. (Not muted yet: that waits until
                 // the spoiler is actually on screen.)
@@ -253,6 +253,21 @@ public class SpoilerShieldService extends AccessibilityService {
             }
         }
         scheduleScan();
+    }
+
+    /** Is this the comments being scrolled, not a swipe to the next video? Only asked while they're shown. */
+    private boolean isCommentsScroll(AccessibilityEvent event) {
+        if (sheetState != SHEET_REVEALED) return false;
+        AccessibilityNodeInfo source = event.getSource();
+        if (source == null) return false; // can't tell: cover, to be safe
+        Rect r = new Rect();
+        source.getBoundsInScreen(r);
+        return startsBelowTop(r.top, getResources().getDisplayMetrics().heightPixels);
+    }
+
+    /** The video feed starts at the top of the screen; a comments list never does (see findSheet). */
+    static boolean startsBelowTop(int top, int screenH) {
+        return top >= screenH * 8 / 100;
     }
 
     /** Check immediately, skipping the usual gap between checks (used while comments scroll). */
