@@ -299,6 +299,21 @@ const ytComment = (t) => `<ytd-comment-thread-renderer><ytd-comment-view-model><
   await sleep(700);
   check("guard: shown once the AI clears it", waitingEl.hasAttribute("data-unspoilt-clear"));
 
+  // TikTok: an element that looks like a comment's words inside another one
+  env = makeChrome({ mode: "keywords" }, fakeClaude());
+  const nested = (t) => `<div><span data-e2e="comment-level-1"><p class="css-1-PCommentText">${t}</p></span></div>`;
+  w = loadPage("https://www.tiktok.com/@fan/video/1", `<div id="list">${nested("great edit")}${nested("Thor dies")}</div>`, env.pageChrome);
+  const words = () => [...w.document.querySelectorAll("p")].map((p) => w.getComputedStyle(p).visibility);
+  check("nested: invisible until checked", words().join() === "hidden,hidden");
+  await sleep(150);
+  const outer = [...w.document.querySelectorAll("span")];
+  check("nested: an ordinary comment is readable", words()[0] === "visible" && !outer[0].classList.contains("unspoilt-hidden"));
+  check("nested: a spoiler is blurred, not blank", words()[1] === "visible" && outer[1].classList.contains("unspoilt-hidden"));
+  w.document.querySelector("[data-unspoilt-badge]").click();
+  check("nested: showing a hidden comment really shows it", words()[1] === "visible" && !outer[1].classList.contains("unspoilt-hidden"));
+  w.document.querySelector("#list").insertAdjacentHTML("beforeend", nested("late one"));
+  check("nested: a new comment is invisible until checked", words()[2] === "hidden");
+
   console.log(failures ? `\n${failures} FAILED` : "\nALL PASSED");
   process.exit(failures ? 1 : 0);
 })();
