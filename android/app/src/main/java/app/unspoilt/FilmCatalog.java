@@ -101,7 +101,9 @@ public final class FilmCatalog {
     static {
         String[][] pairs = {{"one", "1"}, {"two", "2"}, {"three", "3"}, {"four", "4"}, {"five", "5"}, {"six", "6"},
                 {"seven", "7"}, {"eight", "8"}, {"nine", "9"}, {"ten", "10"}, {"ii", "2"}, {"iii", "3"}, {"iv", "4"},
-                {"v", "5"}, {"vi", "6"}, {"vii", "7"}, {"viii", "8"}, {"ix", "9"}};
+                {"v", "5"}, {"vi", "6"}, {"vii", "7"}, {"viii", "8"}, {"ix", "9"},
+                // "Godzilla vs Kong 2" = "Godzilla x Kong 2": "vs" and "versus" mean the same as the "x" in a title
+                {"vs", "x"}, {"versus", "x"}};
         for (String[] p : pairs) NUMBERS.put(p[0], p[1]);
     }
     private static final Set<String> FILLER = new HashSet<>(Arrays.asList(

@@ -81,5 +81,6 @@ public class FilmCatalogTest {
         assertNull(FilmCatalog.resolve("3", films));
         assertNull(FilmCatalog.resolve("", films));
         assertEquals(Arrays.asList("dune", "3"), FilmCatalog.titleKey("Dune: Part Three (2026)"));
+        assertEquals(Arrays.asList("godzilla", "x", "kong", "2"), FilmCatalog.titleKey("Godzilla vs. Kong 2"));
     }
 }
