@@ -162,7 +162,9 @@ self.unspoiltWordCount = function (film) {
 
 self.UNSPOILT_CATALOG_URL = "https://getunspoilt.com/films/";
 const UNSPOILT_NUMBER_WORDS = { one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9", ten: "10",
-  ii: "2", iii: "3", iv: "4", v: "5", vi: "6", vii: "7", viii: "8", ix: "9" };
+  ii: "2", iii: "3", iv: "4", v: "5", vi: "6", vii: "7", viii: "8", ix: "9",
+  // "Godzilla vs Kong 2" = "Godzilla x Kong 2": "vs" and "versus" mean the same as the "x" in a title
+  vs: "x", versus: "x" };
 const UNSPOILT_TITLE_FILLER = new Set(["the", "a", "an", "part", "chapter", "movie", "film", "series", "show", "tv", "season"]);
 
 // "Dune: Part Three (2026)" -> ["dune", "3"]

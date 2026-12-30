@@ -19,6 +19,7 @@ const resolve = (q) => { const f = ctx.unspoiltResolveFilm(q, films); return f ?
 const cases = JSON.parse(fs.readFileSync(path.join(__dirname, "catalog-cases.json"), "utf8"));
 for (const [q, want] of cases) check(`"${q}" finds ${want}`, resolve(q) === want);
 
+check('"vs" reads as the "x" in a title', JSON.stringify(Array.from(ctx.unspoiltTitleKey("Godzilla vs. Kong 2"))) === '["godzilla","x","kong","2"]');
 check("catalog has films", films.length >= 5);
 for (const entry of films) {
   const f = JSON.parse(fs.readFileSync(path.join(ROOT, "docs", "films", entry.id + ".json"), "utf8"));
