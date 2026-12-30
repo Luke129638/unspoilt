@@ -222,8 +222,19 @@ public class SpoilerShieldService extends AccessibilityService {
         if (pkg == null || getPackageName().contentEquals(pkg)) return; // ignore our own covers
 
         if (!TARGET_APPS.contains(pkg.toString())) {
-            // The user left TikTok/YouTube: take everything down straight away.
-            if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) removeAllCovers();
+            if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
+            if (somethingUp() && !hasLeft(activeApp())) {
+                // Only the keyboard, volume panel or similar on top of the video: the covers stay.
+                // Pressing volume up undoes our mute, so mute again if the Bunker cover is up.
+                if (weMuted && bunkerBackdrop != null && !bunkerFading) {
+                    weMuted = false;
+                    mute(true);
+                }
+                scheduleScan();
+            } else {
+                // The user left TikTok/YouTube: take everything down straight away.
+                removeAllCovers();
+            }
             return;
         }
 
@@ -1327,6 +1338,22 @@ public class SpoilerShieldService extends AccessibilityService {
     }
 
     // ---------- Housekeeping ----------
+
+    /** Is there a cover, or an open comments section we're keeping track of? */
+    private boolean somethingUp() {
+        return bunkerBackdrop != null || sheetState != SHEET_NONE || !covers.isEmpty();
+    }
+
+    /** The app the person is using. A keyboard or volume panel on top of it doesn't count. */
+    private CharSequence activeApp() {
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        return root == null ? null : root.getPackageName();
+    }
+
+    /** Has the person left TikTok/YouTube? If the phone can't say, assume so. */
+    static boolean hasLeft(CharSequence activeApp) {
+        return activeApp == null || !TARGET_APPS.contains(activeApp.toString());
+    }
 
     private void removeAllCovers() {
         removePanels();
