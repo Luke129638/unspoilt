@@ -154,10 +154,13 @@ public final class SpoilerMatcher {
     private static final Pattern NON_WORD = Pattern.compile("[^\\p{L}\\p{N}]+");
     private static final Pattern HASHTAG = Pattern.compile("#[\\p{L}\\p{N}_]+");
 
-    /** Lower-case and turn punctuation into spaces: "Avengers: Doomsday" == "avengers doomsday". */
+    /**
+     * Lower-case and turn punctuation into spaces: "Avengers: Doomsday" == "avengers doomsday".
+     * "&" reads as "and": "Fast & Furious" == "fast and furious". Matches defaults.js.
+     */
     static String norm(String s) {
         if (s == null) return " ";
-        return " " + NON_WORD.matcher(s.toLowerCase(Locale.ROOT)).replaceAll(" ").trim() + " ";
+        return " " + NON_WORD.matcher(s.toLowerCase(Locale.ROOT).replace("&", " and ")).replaceAll(" ").trim() + " ";
     }
 
     static String findTerm(String text, List<String> terms) {

@@ -110,7 +110,8 @@ self.unspoiltMergeWords = function (film, extra) {
 
 // Lower-case, and turn punctuation into spaces, so "Avengers: Doomsday",
 // "avengers doomsday" and "Spider-Man"/"spider man" all match each other.
-const unspoiltNorm = (s) => " " + (s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
+// "&" reads as "and", so "Fast & Furious" and "fast and furious" match too.
+const unspoiltNorm = (s) => " " + (s || "").toLowerCase().replace(/&/g, " and ").replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
 
 // Film lists can hold 500 words, so each word is prepared once, not on every check.
 const unspoiltTermCache = new Map();
