@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -17,6 +18,7 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.EditText;
@@ -84,6 +86,18 @@ public class MainActivity extends Activity {
         render(); // the user may be back from Settings with the service switched on
         refreshCatalog();
         refreshLicense();
+    }
+
+    /** The phone was turned: the manifest keeps this screen open, so just fit the glow to the new width. */
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        ((ViewGroup) findViewById(android.R.id.content)).getChildAt(0).setBackground(screenBackground());
+    }
+
+    /** This screen has been closed or replaced. Opening a message on it would crash the app. */
+    private boolean isGone() {
+        return isFinishing() || isDestroyed();
     }
 
     /** Blue-black, with a wide blue glow rising from the bottom of the screen. */
@@ -322,7 +336,7 @@ public class MainActivity extends Activity {
                         }
                         final String m = msg;
                         runOnUiThread(() -> {
-                            if (isFinishing()) return;
+                            if (isGone()) return;
                             render();
                             dialog().setTitle(m == null ? "Unlocked" : "Couldn\u2019t unlock")
                                     .setMessage(m == null ? "Thank you for supporting Unspoilt!" : m)
@@ -350,7 +364,7 @@ public class MainActivity extends Activity {
     }
 
     private void addFilm(String typed, FilmCatalog.Words found) {
-        if (isFinishing()) return;
+        if (isGone()) return;
         List<SpoilerMatcher.Film> copy = new ArrayList<>(prefs.films());
         String title = found != null && !found.title.isEmpty() ? found.title : typed;
         SpoilerMatcher.Film added = SpoilerMatcher.withPresets(title, new ArrayList<>());
