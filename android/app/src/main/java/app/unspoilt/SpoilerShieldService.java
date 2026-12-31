@@ -130,6 +130,7 @@ public class SpoilerShieldService extends AccessibilityService {
     private String bunkerKey;
     // The cover fades out instead of vanishing, so a quick re-cover (next video also blocked) never flashes.
     private boolean bunkerFading = false;
+    private boolean bunkerOverComments = false; // comments were already open when the cover went up
     private final Runnable unmuteTask = () -> mute(false);
     private boolean weMuted = false;
 
@@ -618,6 +619,14 @@ public class SpoilerShieldService extends AccessibilityService {
         return false;
     }
 
+    /**
+     * Is this text a comment in the open sheet? Only in a list that is surely comments (named so, or with
+     * "Reply" buttons): YouTube's video page can look like a sheet too, but its list holds video tiles.
+     */
+    static boolean isComment(int textTop, int sheetTop, String listId, boolean listHasReplies) {
+        return textTop >= sheetTop && (listHasReplies || listId.toLowerCase(Locale.ROOT).contains("comment"));
+    }
+
     /** Top of the comments sheet: just above its header, or above the list if no header is found. */
     private int commentsSheetTop(ListInfo list, int screenH) {
         int top = list.bounds.top - dp(64);
@@ -650,8 +659,12 @@ public class SpoilerShieldService extends AccessibilityService {
         }
 
         collect(root);
+        int screenW = getResources().getDisplayMetrics().widthPixels;
+        int screenH = getResources().getDisplayMetrics().heightPixels;
+        Rect sheet = findSheet(screenW, screenH);
 
-        // Bunker mode: anything on screen about the film or franchise covers the whole screen.
+        // Bunker mode: anything on screen about the film or franchise covers the whole screen,
+        // except comments: those say nothing about the video, and the sheet has its own cover.
         if (bunker) {
             armed = null;
             for (String t : offscreenTexts) {
@@ -662,6 +675,9 @@ public class SpoilerShieldService extends AccessibilityService {
                 SpoilerMatcher.Verdict v = broad(item.text);
                 if (v == null) continue;
                 if (revealedTexts.contains(item.text)) continue; // "Show anyway" for this video
+                // Unless the cover went up before they opened: the film video is still there behind them.
+                if ((bunkerBackdrop == null || bunkerOverComments) && sheet != null && item.list != null && isComment(item.bounds.top, sheet.top,
+                        item.list.viewId, listsWithReplies.contains(item.list.key))) continue;
                 String key = v.film + "|" + item.text;
                 lastBunkerMatchAt = System.currentTimeMillis();
                 armedHoldUntil = 0;
@@ -683,11 +699,7 @@ public class SpoilerShieldService extends AccessibilityService {
         }
         fadeOutBunker();
 
-        int screenW = getResources().getDisplayMetrics().widthPixels;
-        int screenH = getResources().getDisplayMetrics().heightPixels;
         int halfScreen = screenArea() / 2;
-
-        Rect sheet = findSheet(screenW, screenH);
 
         // What is the video itself about? (caption, title, hashtags: text above the comments)
         String filmNow = null;
@@ -1257,6 +1269,7 @@ public class SpoilerShieldService extends AccessibilityService {
                 WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, false);
         if (!addOverlay(cover, coverLp)) return;
         bunkerBackdrop = cover;
+        bunkerOverComments = sheetState != SHEET_NONE;
         prompt.start();
 
         // "Show anyway": a small button near the bottom, the only part that takes taps.
