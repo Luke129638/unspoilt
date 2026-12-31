@@ -156,6 +156,11 @@ const ytComment = (t) => `<ytd-comment-thread-renderer><ytd-comment-view-model><
   const kv = (t) => w.unspoiltKeywordVerdict(t, [{ title: "Dune", keywords: ["Paul"] }]).spoiler;
   check("keyword whole-word only (dunes / Pauline not matched)", !kv("sand dunes are nice") && !kv("Pauline is great") && kv("Dune part three!") && kv("paul's eyes"));
 
+  const amp = (t, title) => w.unspoiltKeywordVerdict(t, [{ title, keywords: [] }]).spoiler;
+  check("& and \"and\" match each other in titles",
+    amp("fast and furious was wild", "Fast & Furious") && amp("Fast&Furious!!", "Fast & Furious") &&
+    amp("Dungeons & Dragons trailer", "Dungeons and Dragons") && !amp("fast cars and furious drivers", "Fast & Furious"));
+
   // ---- 5. parser ----
   const p = env.bgCtx.__unspoiltBg.parseVerdicts('```json\n{"spoilers":[{"id":"c2","film":"X","reason":"y"}]}\n```');
   check("parser tolerates code fences", p.get("c2") && p.get("c2").spoiler === true && p.size === 1);
