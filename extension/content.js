@@ -28,6 +28,15 @@
     `html:not(.unspoilt-off) ${sel}.unspoilt-hidden { visibility: visible !important; filter: blur(8px) !important; user-select: none !important; }`
   ).join("\n");
   (document.head || root).appendChild(guard);
+  // Blur is slow to draw, and gets much slower the more comments have it, on screen or not. So only
+  // comments near the screen are blurred; the rest stay invisible until you scroll close to them.
+  guard.append("\n" + rule.text.map((sel) =>
+    `html:not(.unspoilt-off) ${sel}.unspoilt-hidden[data-unspoilt-far] { visibility: hidden !important; filter: none !important; }`
+  ).join("\n"));
+  const nearScreen = self.IntersectionObserver && new self.IntersectionObserver(
+    (seen) => seen.forEach((e) => e.target.toggleAttribute("data-unspoilt-far", !e.isIntersecting)),
+    { rootMargin: "100%", scrollMargin: "100%" } // one screen ahead, also inside a scrolling comments panel
+  );
   const setOff = (off) => root.classList.toggle("unspoilt-off", off);
 
   const BATCH_SIZE = 25;
@@ -209,6 +218,7 @@
       return;
     }
     el.classList.add("unspoilt-hidden");
+    if (nearScreen) nearScreen.observe(el);
     stats.hidden++;
 
     const badge = document.createElement("button");

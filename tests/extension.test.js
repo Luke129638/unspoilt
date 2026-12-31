@@ -54,6 +54,11 @@ function loadPage(url, html, chromeObj, asSafari) {
   if (asSafari) w.browser = chromeObj; else w.chrome = chromeObj;
   w.__paused = 0;
   w.HTMLMediaElement.prototype.pause = function () { w.__paused++; };
+  // jsdom has no IntersectionObserver (what's near the screen): tests report it with w.__near(element, true/false).
+  w.IntersectionObserver = class {
+    constructor(cb) { this.seen = new Set(); w.__near = (el, isIntersecting) => this.seen.has(el) && cb([{ target: el, isIntersecting }]); }
+    observe(el) { this.seen.add(el); }
+  };
   for (const f of ["defaults.js", "rules.js", "content.js"]) w.eval(src(f));
   return w;
 }
@@ -283,6 +288,21 @@ const ytComment = (t) => `<ytd-comment-thread-renderer><ytd-comment-view-model><
   await env.pageChrome.storage.local.set({ enabled: true });
   await sleep(150);
   check("guard: switched back on hides again until checked", !w.document.documentElement.classList.contains("unspoilt-off"));
+
+  // Long lists of hidden comments: only the ones near the screen are blurred, as blur is slow to draw
+  env = makeChrome({ mode: "keywords" }, fakeClaude());
+  w = loadPage("https://www.youtube.com/watch?v=n", `<div>${ytComment("Thor dies")}${ytComment("nice edit")}</div>`, env.pageChrome);
+  await sleep(150);
+  const farEl = w.document.querySelector("#content-text");
+  const drawn = () => { const c = w.getComputedStyle(farEl); return c.visibility + " " + (c.filter || "none"); };
+  check("far: a hidden comment is blurred at first", drawn() === "visible blur(8px)");
+  w.__near(farEl, false);
+  check("far: away from the screen it's invisible instead, with no blur to draw", drawn() === "hidden none");
+  w.__near(farEl, true);
+  check("far: blurred again before it scrolls into view", drawn() === "visible blur(8px)");
+  w.__near(farEl, false);
+  w.document.querySelector("[data-unspoilt-badge]").click();
+  check("far: 'show' still shows it", farEl.hasAttribute("data-unspoilt-clear") && w.getComputedStyle(farEl).visibility === "visible");
 
   // No code yet: Unspoilt stays off
   env = makeChrome({ locked: true, mode: "keywords" }, fakeClaude());
