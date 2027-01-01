@@ -14,6 +14,12 @@ public class SpoilerMatcherTest {
 
     @Test public void catchesCharacterNames() { assertNotNull(SpoilerMatcher.check("Thor was incredible", films)); }
     @Test public void catchesTitleWithoutColon() { assertNotNull(SpoilerMatcher.check("avengers doomsday was great", films)); }
+    @Test public void catchesPluralWithoutApostrophe() { assertNotNull(SpoilerMatcher.check("two Magnetos in one film", films)); }
+    @Test public void pluralSkipsShortWords() {
+        java.util.List<SpoilerMatcher.Film> dune = java.util.Collections.singletonList(
+                new SpoilerMatcher.Film("Dune", new java.util.ArrayList<>(), new java.util.ArrayList<>()));
+        assertNull(SpoilerMatcher.check("sand dunes at sunset", dune));
+    }
     @Test public void catchesRunTogetherHashtag() { assertNotNull(SpoilerMatcher.check("hype!! #AvengersDoomsday", films)); }
     @Test public void catchesApostrophes() { assertNotNull(SpoilerMatcher.check("RDJ's best role", films)); }
     @Test public void ignoresEverydayText() { assertNull(SpoilerMatcher.check("nice video, the thing is I was late", films)); }
