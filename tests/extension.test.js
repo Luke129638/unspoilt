@@ -284,6 +284,26 @@ const ytComment = (t) => `<ytd-comment-thread-renderer><ytd-comment-view-model><
   await sleep(150);
   check("guard: switched back on hides again until checked", !w.document.documentElement.classList.contains("unspoilt-off"));
 
+  // Switching a mode keeps the AI's answers: harmless comments don't go blank while it's all asked again
+  env = makeChrome({ apiKey: "sk", mode: "ai", bunker: false }, fakeClaude());
+  w = loadPage("https://www.youtube.com/watch?v=k", `<div>${ytComment("lovely edit")}${ytComment("he came back")}${ytComment("Thor was great")}</div>`, env.pageChrome);
+  await sleep(700);
+  const kept = () => [...w.document.querySelectorAll("#content-text")].map((e) => (e.classList.contains("unspoilt-hidden") ? "hidden" : e.hasAttribute("data-unspoilt-clear") ? "shown" : "blank")).join();
+  const keptCalls = apiCalls.length;
+  const change = async (patch) => { await env.pageChrome.storage.local.set(patch); await sleep(40); return kept(); };
+  check("modes: starts as expected", kept() === "shown,hidden,hidden");
+  check("modes: nothing goes blank when Bunker mode is switched on", await change({ bunker: true }) === "shown,hidden,hidden");
+  check("modes: nor when it's switched off", await change({ bunker: false }) === "shown,hidden,hidden");
+  await change({ enabled: false });
+  check("modes: nor after switching Unspoilt off and on", await change({ enabled: true }) === "shown,hidden,hidden");
+  await sleep(600);
+  check("modes: the AI isn't asked again", apiCalls.length === keptCalls);
+  check("modes: stricter checking does ask again", await change({ strictness: "strict" }) === "blank,blank,hidden");
+  await sleep(600);
+  check("modes: and shows the new answers", kept() === "shown,hidden,hidden" && apiCalls.length === keptCalls + 1);
+  const film = (title) => [{ title, keywords: [], franchise: [] }];
+  check("modes: changing the films asks again too", await change({ watchlist: film("Toy Story 5") }) === "blank,blank,blank");
+
   // No code yet: Unspoilt stays off
   env = makeChrome({ locked: true, mode: "keywords" }, fakeClaude());
   w = loadPage("https://www.youtube.com/watch?v=l", `<div>${ytComment("Thor dies")}</div>`, env.pageChrome);

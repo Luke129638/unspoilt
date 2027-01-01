@@ -235,7 +235,24 @@
     }
   }
 
+  // "verdicts" starts empty after every settings change. If the change doesn't affect the answers
+  // (Bunker mode, or pausing Unspoilt), bring them back: asking the AI again would leave every
+  // comment blank until it replied.
+  let lastVerdicts = null, lastQuestion = "";
+  function keepAnswers() {
+    if (verdicts === lastVerdicts) return;
+    const s = settings;
+    const question = JSON.stringify([s.mode, s.apiKey, s.model, s.strictness, s.watchlist.map((f) =>
+      [f.title, f.keywords, f.franchise, f.auto && [f.auto.keywords, f.auto.franchise]])]);
+    if (lastVerdicts && question === lastQuestion) {
+      for (const [text, v] of lastVerdicts) if (!verdicts.has(text)) verdicts.set(text, v);
+    }
+    lastVerdicts = verdicts;
+    lastQuestion = question;
+  }
+
   function handle(el, text) {
+    keepAnswers();
     clearMarks(el);
     el.dataset.unspoiltText = text;
     stats.checked++;
