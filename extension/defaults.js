@@ -114,11 +114,18 @@ const unspoiltNorm = (s) => " " + (s || "").toLowerCase().replace(/[^\p{L}\p{N}]
 
 // Film lists can hold 500 words, so each word is prepared once, not on every check.
 const unspoiltTermCache = new Map();
+// People write plurals without an apostrophe: "the Wolverines", "both Magnetos".
+// Only for words of 5+ letters, so "Dune" still leaves "sand dunes" alone.
+function unspoiltPlural(n) {
+  const t = n.trim();
+  return t.length >= 5 && /\p{L}$/u.test(t) && !t.endsWith("s") ? n.slice(0, -1) + "s " : null;
+}
+
 function unspoiltPrepared(term) {
   let p = unspoiltTermCache.get(term);
   if (!p) {
     const n = unspoiltNorm(term);
-    p = { n, squashed: n.replace(/ /g, ""), ok: n.trim().length >= 3 };
+    p = { n, squashed: n.replace(/ /g, ""), ok: n.trim().length >= 3, plural: unspoiltPlural(n) };
     if (unspoiltTermCache.size > 20000) unspoiltTermCache.clear();
     unspoiltTermCache.set(term, p);
   }
@@ -131,7 +138,7 @@ function unspoiltFindTerm(text, terms) {
   for (const term of terms) {
     const p = unspoiltPrepared(term);
     if (!p.ok) continue;
-    if (normText.includes(p.n)) return term;
+    if (normText.includes(p.n) || (p.plural && normText.includes(p.plural))) return term;
     // Hashtags run words together: #AvengersDoomsday, #marvelstudios
     if (p.squashed.length >= 4 && text && text.indexOf("#") >= 0) {
       if (!hashtags) hashtags = (text.toLowerCase().match(/#[\p{L}\p{N}_]+/gu) || []).map((t) => t.slice(1));

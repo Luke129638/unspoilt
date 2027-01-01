@@ -154,6 +154,9 @@ const ytComment = (t) => `<ytd-comment-thread-renderer><ytd-comment-view-model><
 
   // ---- 4. keyword boundaries ----
   const kv = (t) => w.unspoiltKeywordVerdict(t, [{ title: "Dune", keywords: ["Paul"] }]).spoiler;
+  const pv = (t) => w.unspoiltKeywordVerdict(t, [{ title: "Dune", keywords: ["Magneto", "Avengers", "X-Men", "Thor"] }]).spoiler;
+  check("plurals without an apostrophe match (Magnetos)", pv("two Magnetos in one film?!") && pv("the Avengers assemble") && pv("thor's hammer"));
+  check("plural rule skips short words (thors, dunes not matched)", !pv("thors") && !pv("sand dunes at sunset"));
   check("keyword whole-word only (dunes / Pauline not matched)", !kv("sand dunes are nice") && !kv("Pauline is great") && kv("Dune part three!") && kv("paul's eyes"));
 
   // ---- 5. parser ----

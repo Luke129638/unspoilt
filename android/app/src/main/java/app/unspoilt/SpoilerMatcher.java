@@ -25,7 +25,7 @@ public final class SpoilerMatcher {
         public final List<String> autoKeywords;
         public final List<String> autoFranchise;
         public final long autoChecked;
-        // Worked out once, so checking text is fast: [original, normalised, squashed]
+        // Worked out once, so checking text is fast: [original, normalised, squashed, plural or null]
         final String[][] normalTerms;
         final String[][] broadTerms;
 
@@ -80,7 +80,7 @@ public final class SpoilerMatcher {
             for (String t : terms) {
                 String n = norm(t);
                 if (n.trim().length() < 3) continue;
-                out.add(new String[]{t, n, n.replace(" ", "")});
+                out.add(new String[]{t, n, n.replace(" ", ""), plural(n)});
             }
             return out.toArray(new String[0][]);
         }
@@ -160,6 +160,16 @@ public final class SpoilerMatcher {
         return " " + NON_WORD.matcher(s.toLowerCase(Locale.ROOT)).replaceAll(" ").trim() + " ";
     }
 
+    /**
+     * People write plurals without an apostrophe: "the Wolverines", "both Magnetos".
+     * Only for words of 5+ letters, so "Dune" still leaves "sand dunes" alone. Mirrors defaults.js.
+     */
+    static String plural(String n) {
+        String t = n.trim();
+        if (t.length() < 5 || t.endsWith("s") || !Character.isLetter(t.charAt(t.length() - 1))) return null;
+        return n.substring(0, n.length() - 1) + "s ";
+    }
+
     static String findTerm(String text, List<String> terms) {
         String normText = norm(text);
         List<String> hashtags = new ArrayList<>();
@@ -168,7 +178,8 @@ public final class SpoilerMatcher {
         for (String term : terms) {
             String normTerm = norm(term);
             if (normTerm.trim().length() < 3) continue;
-            if (normText.contains(normTerm)) return term;
+            String pl = plural(normTerm);
+            if (normText.contains(normTerm) || (pl != null && normText.contains(pl))) return term;
             String squashed = normTerm.replace(" ", "");
             if (squashed.length() >= 4) {
                 for (String h : hashtags) if (h.contains(squashed)) return term;
@@ -193,7 +204,7 @@ public final class SpoilerMatcher {
         List<String> hashtags = null;
         for (Film f : films) {
             for (String[] t : broad ? f.broadTerms : f.normalTerms) {
-                if (normText.contains(t[1])) return new Verdict(f.title, t[0]);
+                if (normText.contains(t[1]) || (t[3] != null && normText.contains(t[3]))) return new Verdict(f.title, t[0]);
                 if (t[2].length() >= 4 && text.indexOf('#') >= 0) {
                     if (hashtags == null) {
                         hashtags = new ArrayList<>();
